@@ -1,0 +1,31 @@
+{% extends "auth_base.html" %}
+{% block title %}Nova senha{% endblock %}
+{% block card %}
+{% if invalid %}
+  <div class="auth-done auth-done-bad">{{ icon('alert', 28) }}</div>
+  <h2>Link inválido ou expirado</h2>
+  <p class="auth-sub">Este link de redefinição não é mais válido. Solicite um novo para continuar.</p>
+  <a class="btn btn-gold btn-block" href="{{ url_for('forgot') }}">Solicitar novo link</a>
+{% else %}
+  <h2>Criar nova senha</h2>
+  <p class="auth-sub">Escolha uma senha forte com pelo menos 10 caracteres, usando letras e números.</p>
+  {% if error %}<div class="alert alert-error" role="alert">{{ icon('alert', 18) }}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" action="{{ url_for('reset_post', token=token) }}" class="form auth-form" data-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="password">Nova senha</label>
+      <div class="input-wrap"><span class="input-icon">{{ icon('lock', 18) }}</span>
+        <input class="input has-icon has-action" id="password" name="password" type="password" required autofocus autocomplete="new-password" minlength="10">
+        <button type="button" class="input-action" data-toggle-password aria-label="Mostrar senha">{{ icon('eye', 18) }}</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="confirm">Repita a nova senha</label>
+      <div class="input-wrap"><span class="input-icon">{{ icon('lock', 18) }}</span>
+        <input class="input has-icon" id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="10">
+      </div>
+    </div>
+    <button class="btn btn-gold btn-block btn-lg" type="submit" data-submit><span data-submit-label>Salvar nova senha</span></button>
+  </form>
+{% endif %}
+{% endblock %}

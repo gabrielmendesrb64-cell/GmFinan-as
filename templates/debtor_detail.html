@@ -1,0 +1,142 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import badges %}
+{% block title %}{{ d.name }}{% endblock %}
+{% block crumb %}Devedores / {{ d.name }}{% endblock %}
+{% block content %}
+<a class="back-link rise" href="{{ url_for('debtors') }}">{{ icon('arrow-left', 16) }} Voltar para devedores</a>
+
+<section class="card detail-hero rise" style="--i:1">
+  <div class="detail-id">
+    <span class="avatar avatar-lg">{{ d.name|initials }}</span>
+    <div>
+      <h1>{{ d.name }}</h1>
+      <div class="badges">{{ badges(d) }}</div>
+      <ul class="meta">
+        {% if d.contact %}<li>{{ icon('phone', 15) }} {{ d.contact }}</li>{% endif %}
+        <li>{{ icon('calendar', 15) }} Criada em {{ d.created_date|date_br }}</li>
+        <li class="tone-{{ d.due_tone }}">{{ icon('hourglass', 15) }} Vencimento {{ d.due_date|date_br }}{% if d.status != 'quitado' %} · {{ d.due_label }}{% endif %}</li>
+      </ul>
+    </div>
+  </div>
+  <div class="detail-actions">
+    {% if d.remaining_cents > 0 %}
+    <button type="button" class="btn btn-gold btn-lg" data-open="modal-payment" data-mode="create"
+            data-action="{{ url_for('payment_create', did=d.id) }}" data-name="{{ d.name }}"
+            data-remaining="{{ d.remaining_cents|brl_input }}" data-remaining-label="{{ d.remaining_cents|brl }}">{{ icon('banknote', 20) }} Registrar Pagamento</button>
+    {% endif %}
+    <button type="button" class="btn btn-outline" data-open="modal-debtor" data-mode="edit"
+            data-action="{{ url_for('debtor_edit', did=d.id) }}"
+            data-name="{{ d.name }}" data-contact="{{ d.contact or '' }}" data-total="{{ d.total_cents|brl_input }}"
+            data-created="{{ d.created_date }}" data-due="{{ d.due_date }}"
+            data-description="{{ d.description or '' }}" data-notes="{{ d.notes or '' }}">{{ icon('pencil', 17) }} Editar</button>
+    <button type="button" class="btn btn-ghost btn-danger-text" data-open="modal-confirm"
+            data-action="{{ url_for('debtor_delete', did=d.id) }}"
+            data-title="Excluir {{ d.name }}?"
+            data-text="O cadastro e todos os {{ d.pay_count }} pagamento(s) registrados serão apagados e os totais do painel serão atualizados. Um backup é salvo automaticamente antes da exclusão."
+            data-label="Excluir devedor">{{ icon('trash', 17) }} Excluir</button>
+  </div>
+</section>
+
+{% if d.status == 'quitado' %}
+<div class="paid-banner rise" style="--i:2">
+  <span class="paid-seal">{{ icon('check', 22) }}</span>
+  <div><b>Dívida totalmente quitada</b><span>{% if paid_on %}Último pagamento em {{ paid_on|date_br }}.{% endif %} Parabéns, nada mais a receber desta pessoa.</span></div>
+</div>
+{% endif %}
+
+<section class="stats">
+  <article class="card stat rise" style="--i:3">
+    <div class="stat-top"><span class="stat-icon">{{ icon('file', 20) }}</span><span class="stat-label">Valor original</span></div>
+    <div class="stat-value serif">{{ d.total_cents|brl }}</div>
+    <div class="stat-foot"><span>{{ d.description or 'Sem descrição' }}</span></div>
+  </article>
+  <article class="card stat stat-green rise" style="--i:4">
+    <div class="stat-top"><span class="stat-icon">{{ icon('trend', 20) }}</span><span class="stat-label">Valor recebido</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ d.paid_cents }}">{{ d.paid_cents|brl }}</div>
+    <div class="stat-foot"><span>{{ d.pay_count }} pagamento{{ 's' if d.pay_count != 1 }}</span></div>
+  </article>
+  <article class="card stat stat-hero rise" style="--i:5">
+    <div class="stat-top"><span class="stat-icon">{{ icon('hourglass', 20) }}</span><span class="stat-label">Saldo restante</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ d.remaining_cents }}">{{ d.remaining_cents|brl }}</div>
+    <div class="stat-foot">
+      <div class="progress"><div class="bar"><i style="--w: {{ d.pct }}%"></i></div></div>
+      <span>{{ d.pct|string|replace('.', ',') }}% pago</span>
+    </div>
+  </article>
+</section>
+
+<section class="grid grid-2-1">
+  <article class="card card-pad rise" style="--i:6">
+    <div class="card-head">
+      <div><h3>Pagamentos registrados</h3><p>Histórico completo desta dívida</p></div>
+      {% if d.remaining_cents > 0 %}
+      <button type="button" class="btn btn-outline btn-sm" data-open="modal-payment" data-mode="create"
+              data-action="{{ url_for('payment_create', did=d.id) }}" data-name="{{ d.name }}"
+              data-remaining="{{ d.remaining_cents|brl_input }}" data-remaining-label="{{ d.remaining_cents|brl }}">{{ icon('plus', 16) }} Novo</button>
+      {% endif %}
+    </div>
+    {% if pays %}
+    <div class="table-wrap">
+      <table class="table table-cards table-compact">
+        <thead><tr><th>Data</th><th>Forma</th><th class="num">Valor pago</th><th class="num">Saldo após</th><th class="actions-col"><span class="sr-only">Ações</span></th></tr></thead>
+        <tbody>
+          {% for p in pays %}
+          <tr>
+            <td data-label="Data"><b>{{ p.paid_date|date_br }}</b>{% if p.notes %}<small>{{ p.notes }}</small>{% endif %}</td>
+            <td data-label="Forma"><span class="tag">{{ p.method }}</span></td>
+            <td class="num money-in-soft" data-label="Valor pago">+{{ p.amount_cents|brl }}</td>
+            <td class="num" data-label="Saldo após">{{ p.balance_after_cents|brl }}</td>
+            <td class="actions-col">
+              <div class="row-actions">
+                <button type="button" class="icon-btn" title="Editar pagamento" aria-label="Editar pagamento" data-open="modal-payment" data-mode="edit"
+                        data-action="{{ url_for('payment_edit', pid=p.id) }}" data-name="{{ d.name }}"
+                        data-amount="{{ p.amount_cents|brl_input }}" data-date="{{ p.paid_date }}" data-method="{{ p.method }}"
+                        data-notes="{{ p.notes or '' }}" data-max="{{ (p.debtor_remaining_cents + p.amount_cents)|brl }}">{{ icon('pencil', 17) }}</button>
+                <button type="button" class="icon-btn icon-btn-danger" title="Excluir pagamento" aria-label="Excluir pagamento" data-open="modal-confirm"
+                        data-action="{{ url_for('payment_delete', pid=p.id) }}" data-title="Excluir este pagamento?"
+                        data-text="O pagamento de {{ p.amount_cents|brl }} ({{ p.paid_date|date_br }}) será removido e o saldo devedor de {{ d.name }} voltará a subir."
+                        data-label="Excluir pagamento">{{ icon('trash', 17) }}</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty empty-sm"><span class="empty-icon">{{ icon('banknote', 26) }}</span><h4>Nenhum pagamento ainda</h4><p>Quando {{ d.name.split(' ')[0] }} pagar, registre aqui e o saldo é atualizado na hora.</p></div>
+    {% endif %}
+  </article>
+
+  <div class="stack">
+    <article class="card card-pad rise" style="--i:7">
+      <div class="card-head"><div><h3>Detalhes</h3></div></div>
+      <dl class="kv">
+        <div><dt>Descrição ou motivo</dt><dd>{{ d.description or '—' }}</dd></div>
+        <div><dt>Data da dívida</dt><dd>{{ d.created_date|date_br }}</dd></div>
+        <div><dt>Vencimento</dt><dd>{{ d.due_date|date_br }}</dd></div>
+        <div><dt>Contato</dt><dd>{{ d.contact or '—' }}</dd></div>
+        <div><dt>Observações</dt><dd class="prewrap">{{ d.notes or '—' }}</dd></div>
+      </dl>
+    </article>
+
+    <article class="card card-pad rise" style="--i:8">
+      <div class="card-head"><div><h3>Registro de alterações</h3><p>Tudo que mudou neste cadastro</p></div></div>
+      {% if log %}
+      <ol class="timeline">
+        {% for e in log %}
+        <li class="tl-{{ e.action }}">
+          <span class="tl-dot"></span>
+          <div>
+            <b>{{ e.summary }}</b>
+            {% for c in e.changes %}<small class="tl-change">{{ c.label }}: <s>{{ c.old }}</s> → {{ c.new }}</small>{% endfor %}
+            <small>{{ e.ts|datetime_br }}</small>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="muted">Sem alterações registradas.</p>{% endif %}
+    </article>
+  </div>
+</section>
+{% endblock %}

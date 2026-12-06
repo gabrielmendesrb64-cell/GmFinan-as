@@ -1,0 +1,26 @@
+{% extends "auth_base.html" %}
+{% block title %}Recuperar senha{% endblock %}
+{% block card %}
+{% if sent %}
+  <div class="auth-done">{{ icon('mail', 28) }}</div>
+  <h2>Verifique seu e-mail</h2>
+  <p class="auth-sub">Se o e-mail informado for o do administrador, enviamos um link para criar uma nova senha. Ele vale por 30 minutos.</p>
+  <p class="auth-sub small">Sem e-mail configurado no servidor? O link fica registrado em <code>data/links_recuperacao.log</code> e no terminal em que o sistema está rodando — ou use <code>python manage.py redefinir-senha</code>.</p>
+  <a class="btn btn-outline btn-block" href="{{ url_for('login') }}">Voltar ao login</a>
+{% else %}
+  <h2>Recuperar senha</h2>
+  <p class="auth-sub">Informe o e-mail do administrador e enviaremos um link seguro de redefinição.</p>
+  {% if error %}<div class="alert alert-error" role="alert">{{ icon('alert', 18) }}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" action="{{ url_for('forgot_post') }}" class="form auth-form" data-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="email">E-mail</label>
+      <div class="input-wrap"><span class="input-icon">{{ icon('mail', 18) }}</span>
+        <input class="input has-icon" id="email" name="email" type="email" required autofocus autocomplete="username" placeholder="voce@email.com">
+      </div>
+    </div>
+    <button class="btn btn-gold btn-block btn-lg" type="submit" data-submit><span data-submit-label>Enviar link</span></button>
+    <a class="auth-link" href="{{ url_for('login') }}">Voltar ao login</a>
+  </form>
+{% endif %}
+{% endblock %}

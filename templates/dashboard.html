@@ -1,0 +1,114 @@
+{% extends "layout.html" %}
+{% block title %}Painel{% endblock %}
+{% block crumb %}Painel{% endblock %}
+{% block content %}
+<div class="page-head rise">
+  <div>
+    <p class="eyebrow">{{ greeting }}</p>
+    <h1>Visão geral dos seus recebíveis</h1>
+    <p class="lead">Acompanhe o que você tem a receber, o que já entrou e o que está atrasado.</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-gold btn-lg" data-open="modal-debtor" data-mode="create">{{ icon('plus', 20) }} Adicionar Devedor</button>
+  </div>
+</div>
+
+<section class="stats">
+  <article class="card stat stat-hero rise" style="--i:1">
+    <div class="stat-top"><span class="stat-icon">{{ icon('landmark', 20) }}</span><span class="stat-label">Total geral a receber</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ stats.total }}">{{ stats.total|brl }}</div>
+    <div class="stat-foot">
+      <div class="progress"><div class="bar"><i style="--w: {{ stats.pct }}%"></i></div></div>
+      <span>{{ stats.pct|string|replace('.', ',') }}% já recebido</span>
+    </div>
+  </article>
+  <article class="card stat stat-green rise" style="--i:2">
+    <div class="stat-top"><span class="stat-icon">{{ icon('trend', 20) }}</span><span class="stat-label">Total já recebido</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ stats.paid }}">{{ stats.paid|brl }}</div>
+    <div class="stat-foot"><span>{{ stats.quitadas }} dívida{{ 's' if stats.quitadas != 1 }} quitada{{ 's' if stats.quitadas != 1 }}</span></div>
+  </article>
+  <article class="card stat rise" style="--i:3">
+    <div class="stat-top"><span class="stat-icon">{{ icon('hourglass', 20) }}</span><span class="stat-label">Total pendente</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ stats.pending }}">{{ stats.pending|brl }}</div>
+    <div class="stat-foot"><span>{{ 'Inclui ' ~ (stats.overdue_cents|brl) ~ ' em atraso' if stats.overdue_cents else 'Nada em atraso' }}</span></div>
+  </article>
+</section>
+
+<section class="stats stats-mini">
+  <article class="card stat-mini rise" style="--i:4">
+    <span class="mini-icon">{{ icon('users', 20) }}</span>
+    <div><b data-countup="int" data-value="{{ stats.people_owing }}">{{ stats.people_owing }}</b><span>pessoa{{ 's' if stats.people_owing != 1 }} devendo</span></div>
+  </article>
+  <article class="card stat-mini mini-green rise" style="--i:5">
+    <span class="mini-icon">{{ icon('check-circle', 20) }}</span>
+    <div><b data-countup="int" data-value="{{ stats.quitadas }}">{{ stats.quitadas }}</b><span>dívida{{ 's' if stats.quitadas != 1 }} quitada{{ 's' if stats.quitadas != 1 }}</span></div>
+  </article>
+  <article class="card stat-mini {{ 'mini-red' if stats.overdue_count }} rise" style="--i:6">
+    <span class="mini-icon">{{ icon('alert', 20) }}</span>
+    <div><b data-countup="int" data-value="{{ stats.overdue_count }}">{{ stats.overdue_count }}</b><span>pagamento{{ 's' if stats.overdue_count != 1 }} atrasado{{ 's' if stats.overdue_count != 1 }}</span></div>
+  </article>
+</section>
+
+<section class="grid grid-2-1">
+  <article class="card card-pad rise" style="--i:7">
+    <div class="card-head">
+      <div><h3>Recebimentos mensais</h3><p>Últimos 12 meses</p></div>
+      <span class="pill">{{ month_total|brl }} no período</span>
+    </div>
+    <div class="chart" id="chart-monthly" role="img" aria-label="Gráfico de barras dos recebimentos mensais"></div>
+    <script type="application/json" id="data-monthly">{{ monthly|tojson }}</script>
+  </article>
+
+  <article class="card card-pad rise" style="--i:8">
+    <div class="card-head"><div><h3>Composição da carteira</h3><p>Recebido x pendente</p></div></div>
+    <div class="donut-wrap" id="chart-donut"></div>
+    <script type="application/json" id="data-donut">{{ donut|tojson }}</script>
+  </article>
+</section>
+
+<section class="grid grid-2-1">
+  <article class="card card-pad rise" style="--i:9">
+    <div class="card-head">
+      <div><h3>Últimas movimentações</h3><p>Pagamentos recebidos e novas dívidas</p></div>
+      <a class="link-more" href="{{ url_for('history') }}">Ver histórico {{ icon('arrow-right', 15) }}</a>
+    </div>
+    {% if recent %}
+    <ul class="feed">
+      {% for m in recent %}
+      <li>
+        <span class="feed-icon {{ 'in' if m.kind == 'pagamento' else 'new' }}">{{ icon('arrow-down-left' if m.kind == 'pagamento' else 'plus', 18) }}</span>
+        <div class="feed-main">
+          <a href="{{ url_for('debtor_detail', did=m.debtor_id) }}">{{ m.name }}</a>
+          <small>{{ ('Pagamento via ' ~ m.method) if m.kind == 'pagamento' else 'Nova dívida cadastrada' }} · {{ m.dt|date_br }}</small>
+        </div>
+        <b class="{{ 'money-in' if m.kind == 'pagamento' else 'money-new' }}">{{ '+' if m.kind == 'pagamento' }}{{ m.cents|brl }}</b>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty"><span class="empty-icon">{{ icon('wallet', 28) }}</span><h4>Nenhuma movimentação ainda</h4><p>Cadastre seu primeiro devedor para começar.</p>
+      <button type="button" class="btn btn-gold" data-open="modal-debtor" data-mode="create">{{ icon('plus', 18) }} Adicionar Devedor</button></div>
+    {% endif %}
+  </article>
+
+  <article class="card card-pad rise" style="--i:10">
+    <div class="card-head"><div><h3>Próximos vencimentos</h3><p>Dívidas com saldo em aberto</p></div></div>
+    {% if upcoming %}
+    <ul class="feed feed-compact">
+      {% for d in upcoming %}
+      <li>
+        <span class="avatar avatar-sm">{{ d.name|initials }}</span>
+        <div class="feed-main">
+          <a href="{{ url_for('debtor_detail', did=d.id) }}">{{ d.name }}</a>
+          <small class="tone-{{ d.due_tone }}">{{ d.due_label }} · {{ d.due_date|date_br }}</small>
+        </div>
+        <b>{{ d.remaining_cents|brl }}</b>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty empty-sm"><span class="empty-icon">{{ icon('check-circle', 26) }}</span><h4>Tudo em dia</h4><p>Não há saldos pendentes.</p></div>
+    {% endif %}
+  </article>
+</section>
+{% endblock %}

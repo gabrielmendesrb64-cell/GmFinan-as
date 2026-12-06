@@ -1,0 +1,9 @@
+{% extends "auth_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block card %}
+<div class="auth-done auth-done-bad">{{ icon('alert', 28) }}</div>
+<p class="eyebrow center">Erro {{ code }}</p>
+<h2>{{ title }}</h2>
+<p class="auth-sub">{{ text }}</p>
+<a class="btn btn-gold btn-block" href="{{ url_for('index') }}">Voltar ao início</a>
+{% endblock %}

@@ -1,0 +1,98 @@
+{% extends "layout.html" %}
+{% block title %}Segurança{% endblock %}
+{% block crumb %}Segurança{% endblock %}
+{% block content %}
+<div class="page-head rise">
+  <div>
+    <p class="eyebrow">Proteção dos dados</p>
+    <h1>Segurança e backups</h1>
+    <p class="lead">Gerencie sua senha, baixe backups do banco de dados e acompanhe os acessos.</p>
+  </div>
+</div>
+
+<section class="grid grid-2">
+  <article class="card card-pad rise" style="--i:1">
+    <div class="card-head"><div><h3>Alterar senha</h3><p>Use letras e números, com pelo menos {{ min_password }} caracteres</p></div><span class="stat-icon">{{ icon('key', 20) }}</span></div>
+    <form class="form" method="post" action="{{ url_for('password_change') }}" data-ajax novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="form-alert" hidden></p>
+      <div class="form-grid one">
+        <div class="field" data-field="current"><label for="pw-cur">Senha atual</label>
+          <div class="input-wrap"><input class="input has-action" id="pw-cur" name="current" type="password" autocomplete="current-password">
+            <button type="button" class="input-action" data-toggle-password aria-label="Mostrar senha">{{ icon('eye', 18) }}</button></div>
+          <p class="field-error" hidden></p></div>
+        <div class="field" data-field="password"><label for="pw-new">Nova senha</label>
+          <div class="input-wrap"><input class="input has-action" id="pw-new" name="password" type="password" autocomplete="new-password">
+            <button type="button" class="input-action" data-toggle-password aria-label="Mostrar senha">{{ icon('eye', 18) }}</button></div>
+          <p class="field-error" hidden></p></div>
+        <div class="field" data-field="confirm"><label for="pw-conf">Repita a nova senha</label>
+          <input class="input" id="pw-conf" name="confirm" type="password" autocomplete="new-password">
+          <p class="field-error" hidden></p></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-gold" type="submit" data-submit><span data-submit-label>Salvar nova senha</span></button></div>
+    </form>
+  </article>
+
+  <article class="card card-pad rise" style="--i:2">
+    <div class="card-head"><div><h3>Sua conta</h3><p>Resumo de proteção</p></div><span class="stat-icon">{{ icon('shield', 20) }}</span></div>
+    <dl class="kv">
+      <div><dt>Administrador</dt><dd>{{ current_email }}</dd></div>
+      <div><dt>Acesso anterior</dt><dd>{{ prev_login|datetime_br if prev_login else 'Primeiro acesso' }}</dd></div>
+      <div><dt>Dados armazenados</dt><dd>{{ counts.debtors }} devedor{{ 'es' if counts.debtors != 1 }} · {{ counts.payments }} pagamento{{ 's' if counts.payments != 1 }} · {{ counts.audit }} registro{{ 's' if counts.audit != 1 }} de auditoria</dd></div>
+      <div><dt>Proteções ativas</dt><dd>
+        <ul class="checks">
+          <li>{{ icon('check', 15) }} Senha com hash seguro (scrypt)</li>
+          <li>{{ icon('check', 15) }} Bloqueio após {{ 5 }} tentativas erradas</li>
+          <li>{{ icon('check', 15) }} Sessão expira em 4 horas</li>
+          <li>{{ icon('check', 15) }} Proteção contra CSRF e cabeçalhos de segurança</li>
+          <li>{{ icon('check', 15) }} Sem cadastro público</li>
+        </ul></dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="grid grid-2-1">
+  <article class="card card-pad rise" style="--i:3">
+    <div class="card-head">
+      <div><h3>Backups do banco de dados</h3><p>Um backup automático é criado todo dia e antes de qualquer exclusão de devedor</p></div>
+      <form method="post" action="{{ url_for('backup_create') }}" data-once>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-gold btn-sm" type="submit" data-submit>{{ icon('database', 16) }} <span data-submit-label>Criar backup agora</span></button>
+      </form>
+    </div>
+    {% if backups %}
+    <div class="table-wrap">
+      <table class="table table-cards table-compact">
+        <thead><tr><th>Data</th><th>Tipo</th><th class="num">Tamanho</th><th class="actions-col"></th></tr></thead>
+        <tbody>
+          {% for b in backups[:15] %}
+          <tr>
+            <td data-label="Data"><b>{{ b.when }}</b></td>
+            <td data-label="Tipo"><span class="tag">{{ {'auto': 'Automático', 'manual': 'Manual', 'antes-excluir': 'Antes de excluir'}.get(b.kind, b.kind) }}</span></td>
+            <td class="num" data-label="Tamanho">{{ (b.size / 1024)|round(1)|string|replace('.', ',') }} KB</td>
+            <td class="actions-col"><a class="btn btn-outline btn-sm" href="{{ url_for('backup_download', name=b.name) }}">{{ icon('download', 16) }} Baixar</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if backups|length > 15 %}<p class="muted small mt">Mostrando os 15 mais recentes de {{ backups|length }} (os 60 mais recentes são mantidos).</p>{% endif %}
+    {% else %}<div class="empty empty-sm"><span class="empty-icon">{{ icon('database', 26) }}</span><h4>Nenhum backup ainda</h4></div>{% endif %}
+  </article>
+
+  <article class="card card-pad rise" style="--i:4">
+    <div class="card-head"><div><h3>Acessos recentes</h3><p>Entradas e tentativas</p></div></div>
+    {% if logins %}
+    <ul class="feed feed-compact">
+      {% for l in logins %}
+      <li>
+        <span class="feed-icon {{ 'in' if l.action == 'login' else 'bad' }}">{{ icon('key', 17) }}</span>
+        <div class="feed-main"><b class="plain">{{ 'Acesso realizado' if l.action == 'login' else 'Tentativa malsucedida' }}</b><small>{{ l.ts|datetime_br }}{% if l.ip %} · {{ l.ip }}{% endif %}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <a class="link-more mt" href="{{ url_for('history', aba='alteracoes') }}">Ver registro completo {{ icon('arrow-right', 15) }}</a>
+  </article>
+</section>
+{% endblock %}

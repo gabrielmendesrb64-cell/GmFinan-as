@@ -1,0 +1,107 @@
+{% from "_macros.html" import field, textarea %}
+
+{# ===== Adicionar / editar devedor ===== #}
+<div class="modal" id="modal-debtor" role="dialog" aria-modal="true" aria-labelledby="modal-debtor-title" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel">
+    <header class="modal-head">
+      <div class="modal-icon">{{ icon('users', 22) }}</div>
+      <div>
+        <h2 id="modal-debtor-title" data-title>Adicionar devedor</h2>
+        <p data-subtitle>Cadastre quem deve dinheiro a você e o valor da dívida.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar">{{ icon('x', 20) }}</button>
+    </header>
+    <form class="form" method="post" action="{{ url_for('debtor_create') }}" data-ajax novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-body">
+        <p class="form-alert" hidden></p>
+        <div class="form-grid">
+          {{ field('debtor-name', 'name', 'Nome completo', required=True, maxlength=120, placeholder='Ex.: João da Silva', span=2, autocomplete='off') }}
+          {{ field('debtor-contact', 'contact', 'Telefone ou contato', maxlength=120, placeholder='(12) 99999-0000') }}
+          {{ field('debtor-total', 'total', 'Valor total da dívida', required=True, money=True) }}
+          {{ field('debtor-created', 'created_date', 'Data da dívida', type='date', required=True) }}
+          {{ field('debtor-due', 'due_date', 'Data de vencimento', type='date', required=True) }}
+          {{ field('debtor-desc', 'description', 'Descrição ou motivo', maxlength=300, placeholder='Ex.: Empréstimo para reforma', span=2) }}
+          {{ textarea('debtor-notes', 'notes', 'Observações adicionais', rows=3, maxlength=2000, placeholder='Combinados, garantias, lembretes…') }}
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-gold" data-submit><span data-submit-label>Salvar devedor</span></button>
+      </footer>
+    </form>
+  </div>
+</div>
+
+{# ===== Registrar / editar pagamento ===== #}
+<div class="modal" id="modal-payment" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel modal-sm">
+    <header class="modal-head">
+      <div class="modal-icon">{{ icon('banknote', 22) }}</div>
+      <div>
+        <h2 id="modal-payment-title" data-title>Registrar pagamento</h2>
+        <p data-subtitle></p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar">{{ icon('x', 20) }}</button>
+    </header>
+    <form class="form" method="post" action="" data-ajax novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="return_to" value="">
+      <div class="form-body">
+        <p class="form-alert" hidden></p>
+        <div class="balance-strip" data-balance hidden>
+          <span>Saldo restante</span><b data-balance-value>—</b>
+        </div>
+        <div class="form-grid">
+          <div class="field span-2" data-field="amount">
+            <label for="pay-amount">Valor pago<span class="req" aria-hidden="true">*</span>
+              <button type="button" class="link-btn" data-fill-remaining hidden>Usar saldo total</button></label>
+            <div class="input-wrap"><span class="input-prefix">R$</span>
+              <input class="input has-prefix input-lg" id="pay-amount" name="amount" type="text" inputmode="numeric" data-money placeholder="0,00" autocomplete="off">
+            </div>
+            <p class="field-hint" data-amount-hint hidden></p>
+            <p class="field-error" hidden></p>
+          </div>
+          {{ field('pay-date', 'paid_date', 'Data do pagamento', type='date', required=True) }}
+          <div class="field" data-field="method">
+            <label>Forma de pagamento<span class="req" aria-hidden="true">*</span></label>
+            <div class="segmented" role="radiogroup">
+              {% for m in METHODS %}
+              <label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}><span>{{ m }}</span></label>
+              {% endfor %}
+            </div>
+            <p class="field-error" hidden></p>
+          </div>
+          {{ textarea('pay-notes', 'notes', 'Descrição ou observação', rows=2, maxlength=1000, placeholder='Ex.: Parcela 2 de 5') }}
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-gold" data-submit><span data-submit-label>Registrar pagamento</span></button>
+      </footer>
+    </form>
+  </div>
+</div>
+
+{# ===== Confirmação de exclusão ===== #}
+<div class="modal" id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel modal-xs">
+    <form class="form" method="post" action="" data-ajax novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="return_to" value="">
+      <div class="confirm-body">
+        <div class="confirm-icon">{{ icon('trash', 26) }}</div>
+        <h2 id="modal-confirm-title" data-title>Excluir?</h2>
+        <p data-text></p>
+        <p class="form-alert" hidden></p>
+      </div>
+      <footer class="modal-foot modal-foot-center">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-danger" data-submit><span data-submit-label>Excluir</span></button>
+      </footer>
+    </form>
+  </div>
+</div>

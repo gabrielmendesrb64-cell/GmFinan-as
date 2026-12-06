@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}GM Finanças{% endblock %} · GM Finanças</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#09090a">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ asset_v }}">
+</head>
+<body class="{% block body_class %}{% endblock %}" data-csrf="{{ csrf_token() }}" data-today="{{ today_iso }}">
+  {% block body %}{% endblock %}
+
+  <div class="toast-stack" id="toasts" aria-live="polite">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="toast toast-{{ category }}" role="status">
+        <span class="toast-icon">{{ icon('check-circle' if category == 'success' else ('alert' if category == 'error' else 'info'), 20) }}</span>
+        <span class="toast-text">{{ message }}</span>
+        <button type="button" class="toast-x" aria-label="Fechar">{{ icon('x', 16) }}</button>
+      </div>
+    {% endfor %}
+  </div>
+
+  <script src="{{ url_for('static', filename='js/charts.js') }}?v={{ asset_v }}" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}" defer></script>
+</body>
+</html>

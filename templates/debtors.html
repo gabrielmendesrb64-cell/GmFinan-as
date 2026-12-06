@@ -1,0 +1,109 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import badges %}
+{% block title %}Devedores{% endblock %}
+{% block crumb %}Devedores{% endblock %}
+{% block content %}
+{% macro th(key, label, right=False) -%}
+  <th class="{{ 'num' if right }}"><a class="th-sort {{ 'on' if sort == key }}" href="{{ url_for('debtors', q=q or None, status=status if status != 'todos' else None, sort=key, dir=('desc' if sort == key and direction == 'asc' else 'asc')) }}">{{ label }}{% if sort == key %}<span class="sort-arrow">{{ '↑' if direction == 'asc' else '↓' }}</span>{% endif %}</a></th>
+{%- endmacro %}
+
+<div class="page-head rise">
+  <div>
+    <p class="eyebrow">Carteira</p>
+    <h1>Devedores</h1>
+    <p class="lead">{{ counts.todos }} pessoa{{ 's' if counts.todos != 1 }} cadastrada{{ 's' if counts.todos != 1 }}. Clique em um nome para ver a dívida completa e os pagamentos.</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-gold btn-lg" data-open="modal-debtor" data-mode="create">{{ icon('plus', 20) }} Adicionar Devedor</button>
+  </div>
+</div>
+
+<section class="card rise" style="--i:1">
+  <div class="toolbar">
+    <form class="search" method="get" action="{{ url_for('debtors') }}" role="search">
+      {% if status != 'todos' %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+      {% if sort != 'nome' %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">{% endif %}
+      <span class="search-icon">{{ icon('search', 18) }}</span>
+      <input type="search" name="q" value="{{ q }}" placeholder="Pesquisar por nome ou contato…" aria-label="Pesquisar por nome" data-autosubmit autocomplete="off">
+    </form>
+    <div class="chips" role="tablist" aria-label="Filtrar por situação">
+      {% for key, label in [('todos', 'Todos'), ('aberto', 'Em aberto'), ('parcial', 'Pagamento parcial'), ('quitado', 'Quitados'), ('atrasado', 'Atrasados')] %}
+      <a class="chip {{ 'active' if status == key }} {{ 'chip-late' if key == 'atrasado' }}" role="tab" aria-selected="{{ 'true' if status == key else 'false' }}"
+         href="{{ url_for('debtors', q=q or None, status=key if key != 'todos' else None, sort=sort if sort != 'nome' else None, dir=direction if sort != 'nome' else None) }}">
+        {{ label }}<span class="count">{{ counts[key] }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead>
+        <tr>
+          {{ th('nome', 'Nome') }}
+          {{ th('valor', 'Valor original', True) }}
+          {{ th('recebido', 'Valor recebido', True) }}
+          {{ th('saldo', 'Saldo restante', True) }}
+          {{ th('vencimento', 'Vencimento') }}
+          <th>Situação</th>
+          <th class="actions-col"><span class="sr-only">Ações</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in rows %}
+        <tr class="row-link" data-href="{{ url_for('debtor_detail', did=d.id) }}">
+          <td data-label="Nome">
+            <div class="cell-person">
+              <span class="avatar">{{ d.name|initials }}</span>
+              <div><a class="cell-name" href="{{ url_for('debtor_detail', did=d.id) }}">{{ d.name }}</a>
+                <small>{{ d.contact or d.description or 'Sem contato informado' }}</small></div>
+            </div>
+          </td>
+          <td class="num" data-label="Valor original">{{ d.total_cents|brl }}</td>
+          <td class="num money-in-soft" data-label="Valor recebido">{{ d.paid_cents|brl }}</td>
+          <td class="num" data-label="Saldo restante">
+            <b class="{{ 'money-zero' if d.remaining_cents == 0 }}">{{ d.remaining_cents|brl }}</b>
+            <div class="mini-bar"><div class="bar"><i style="--w: {{ d.pct }}%"></i></div></div>
+          </td>
+          <td data-label="Vencimento"><span class="due">{{ d.due_date|date_br }}</span><small class="tone-{{ d.due_tone }}">{{ d.due_label }}</small></td>
+          <td data-label="Situação"><div class="badges">{{ badges(d) }}</div></td>
+          <td class="actions-col">
+            <div class="row-actions">
+              {% if d.remaining_cents > 0 %}
+              <button type="button" class="btn btn-outline btn-sm" data-open="modal-payment" data-mode="create"
+                      data-action="{{ url_for('payment_create', did=d.id) }}" data-name="{{ d.name }}"
+                      data-remaining="{{ d.remaining_cents|brl_input }}" data-remaining-label="{{ d.remaining_cents|brl }}"
+                      data-return="{{ url_for('debtors', q=q or None, status=status if status != 'todos' else None) }}">{{ icon('banknote', 16) }} Pagar</button>
+              {% endif %}
+              <a class="icon-btn" href="{{ url_for('debtor_detail', did=d.id) }}" title="Abrir" aria-label="Abrir {{ d.name }}">{{ icon('chevron-right', 18) }}</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>{{ rows|length }} resultado{{ 's' if rows|length != 1 }}</td>
+          <td class="num">{{ stats.total|brl }}</td>
+          <td class="num">{{ stats.paid|brl }}</td>
+          <td class="num"><b>{{ stats.pending|brl }}</b></td>
+          <td colspan="3"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <span class="empty-icon">{{ icon('search' if (q or status != 'todos') else 'users', 30) }}</span>
+    {% if q or status != 'todos' %}
+      <h4>Nenhum resultado</h4><p>Nenhum devedor corresponde à busca ou ao filtro selecionado.</p>
+      <a class="btn btn-outline" href="{{ url_for('debtors') }}">Limpar filtros</a>
+    {% else %}
+      <h4>Nenhum devedor cadastrado</h4><p>Comece cadastrando quem deve dinheiro a você.</p>
+      <button type="button" class="btn btn-gold" data-open="modal-debtor" data-mode="create">{{ icon('plus', 18) }} Adicionar Devedor</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

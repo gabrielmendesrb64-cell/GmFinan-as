@@ -1,0 +1,123 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import pager %}
+{% block title %}Histórico{% endblock %}
+{% block crumb %}Histórico financeiro{% endblock %}
+{% block content %}
+<div class="page-head rise">
+  <div>
+    <p class="eyebrow">Movimentações</p>
+    <h1>Histórico financeiro</h1>
+    <p class="lead">Todos os pagamentos recebidos e o registro completo de alterações do sistema.</p>
+  </div>
+</div>
+
+<div class="tabs rise" style="--i:1" role="tablist">
+  <a class="tab {{ 'active' if tab == 'pagamentos' }}" role="tab" href="{{ url_for('history') }}">{{ icon('banknote', 17) }} Pagamentos</a>
+  <a class="tab {{ 'active' if tab == 'alteracoes' }}" role="tab" href="{{ url_for('history', aba='alteracoes') }}">{{ icon('history', 17) }} Registro de alterações</a>
+</div>
+
+{% if tab == 'pagamentos' %}
+<section class="card rise" style="--i:2">
+  <form class="filters" method="get" action="{{ url_for('history') }}">
+    <div class="field">
+      <label for="f-q">Pessoa</label>
+      <div class="input-wrap"><span class="input-icon">{{ icon('search', 17) }}</span>
+        <input class="input has-icon" id="f-q" type="search" name="q" value="{{ q }}" placeholder="Buscar por nome…" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="f-forma">Forma</label>
+      <select class="input" id="f-forma" name="forma">
+        <option value="">Todas</option>
+        {% for m in METHODS %}<option value="{{ m }}" {{ 'selected' if method == m }}>{{ m }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="f-de">De</label><input class="input" id="f-de" type="date" name="de" value="{{ d_from }}"></div>
+    <div class="field"><label for="f-ate">Até</label><input class="input" id="f-ate" type="date" name="ate" value="{{ d_to }}"></div>
+    <div class="filters-actions">
+      <button class="btn btn-gold" type="submit">Filtrar</button>
+      {% if q or method or d_from or d_to %}<a class="btn btn-ghost" href="{{ url_for('history') }}">Limpar</a>{% endif %}
+    </div>
+  </form>
+
+  <div class="summary-strip">
+    <span>{{ pg.total }} pagamento{{ 's' if pg.total != 1 }}</span>
+    <b>Total: {{ sum_cents|brl }}</b>
+  </div>
+
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Data</th><th>Quem pagou</th><th>Forma</th><th class="num">Valor pago</th><th class="num">Ainda deve</th><th class="actions-col"><span class="sr-only">Ações</span></th></tr></thead>
+      <tbody>
+        {% for p in rows %}
+        <tr>
+          <td data-label="Data"><b>{{ p.paid_date|date_br }}</b>{% if p.notes %}<small>{{ p.notes }}</small>{% endif %}</td>
+          <td data-label="Quem pagou">
+            <div class="cell-person"><span class="avatar avatar-sm">{{ p.name|initials }}</span>
+              <a class="cell-name" href="{{ url_for('debtor_detail', did=p.debtor_id) }}">{{ p.name }}</a></div>
+          </td>
+          <td data-label="Forma"><span class="tag">{{ p.method }}</span></td>
+          <td class="num money-in-soft" data-label="Valor pago">+{{ p.amount_cents|brl }}</td>
+          <td class="num" data-label="Ainda deve">{{ p.balance_after_cents|brl }}{% if p.balance_after_cents == 0 %} <span class="badge badge-paid badge-xs"><i></i>Quitou</span>{% endif %}</td>
+          <td class="actions-col">
+            <div class="row-actions">
+              <button type="button" class="icon-btn" title="Editar" aria-label="Editar pagamento" data-open="modal-payment" data-mode="edit"
+                      data-action="{{ url_for('payment_edit', pid=p.id) }}" data-name="{{ p.name }}"
+                      data-amount="{{ p.amount_cents|brl_input }}" data-date="{{ p.paid_date }}" data-method="{{ p.method }}"
+                      data-notes="{{ p.notes or '' }}" data-max="{{ (p.debtor_remaining_cents + p.amount_cents)|brl }}"
+                      data-return="{{ request.full_path.rstrip('?') }}">{{ icon('pencil', 17) }}</button>
+              <button type="button" class="icon-btn icon-btn-danger" title="Excluir" aria-label="Excluir pagamento" data-open="modal-confirm"
+                      data-action="{{ url_for('payment_delete', pid=p.id) }}" data-title="Excluir este pagamento?"
+                      data-text="O pagamento de {{ p.amount_cents|brl }} de {{ p.name }} ({{ p.paid_date|date_br }}) será removido e o saldo devedor voltará a subir."
+                      data-label="Excluir pagamento" data-return="{{ request.full_path.rstrip('?') }}">{{ icon('trash', 17) }}</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(pg, 'history', {'q': q or None, 'forma': method or None, 'de': d_from or None, 'ate': d_to or None}) }}
+  {% else %}
+  <div class="empty"><span class="empty-icon">{{ icon('banknote', 30) }}</span><h4>Nenhum pagamento encontrado</h4>
+    <p>{{ 'Ajuste os filtros para ver outros resultados.' if (q or method or d_from or d_to) else 'Os pagamentos registrados aparecerão aqui.' }}</p></div>
+  {% endif %}
+</section>
+
+{% else %}
+<section class="card rise" style="--i:2">
+  <div class="toolbar">
+    <div class="chips">
+      {% for key, label in [('', 'Tudo'), ('devedor', 'Devedores'), ('pagamento', 'Pagamentos'), ('sistema', 'Sistema e acessos')] %}
+      <a class="chip {{ 'active' if entity == key }}" href="{{ url_for('history', aba='alteracoes', tipo=key or None) }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  {% if logs %}
+  <ol class="audit">
+    {% for e in logs %}
+    <li class="audit-{{ e.action }}">
+      <span class="audit-ico">
+        {% if e.action == 'excluir' %}{{ icon('trash', 17) }}
+        {% elif e.action == 'editar' %}{{ icon('pencil', 17) }}
+        {% elif e.action == 'criar' %}{{ icon('plus', 17) }}
+        {% elif e.action in ('login', 'logout', 'login_falha', 'senha', 'recuperacao') %}{{ icon('key', 17) }}
+        {% elif e.action == 'backup' %}{{ icon('database', 17) }}
+        {% else %}{{ icon('file', 17) }}{% endif %}
+      </span>
+      <div class="audit-main">
+        <b>{% if e.debtor_id and e.entity != 'sistema' %}<a href="{{ url_for('debtor_detail', did=e.debtor_id) }}">{{ e.summary }}</a>{% else %}{{ e.summary }}{% endif %}</b>
+        {% for c in e.changes %}<small class="tl-change">{{ c.label }}: <s>{{ c.old }}</s> → {{ c.new }}</small>{% endfor %}
+        <small>{{ e.ts|datetime_br }}{% if e.user_email %} · {{ e.user_email }}{% endif %}{% if e.ip %} · IP {{ e.ip }}{% endif %}</small>
+      </div>
+      <span class="tag tag-{{ e.action }}">{{ {'criar': 'Criado', 'editar': 'Editado', 'excluir': 'Excluído', 'login': 'Acesso', 'logout': 'Saída', 'login_falha': 'Falha de acesso', 'senha': 'Senha', 'recuperacao': 'Recuperação', 'backup': 'Backup', 'exportar': 'Exportação'}.get(e.action, e.action) }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {{ pager(pg, 'history', {'aba': 'alteracoes', 'tipo': entity or None}) }}
+  {% else %}
+  <div class="empty"><span class="empty-icon">{{ icon('history', 30) }}</span><h4>Sem registros</h4><p>As alterações feitas no sistema ficarão listadas aqui.</p></div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

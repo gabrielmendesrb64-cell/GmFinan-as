@@ -1,0 +1,29 @@
+{% extends "auth_base.html" %}
+{% block title %}Entrar{% endblock %}
+{% block card %}
+<h2>Bem-vindo de volta</h2>
+<p class="auth-sub">Entre com seu e-mail e senha para acessar o painel.</p>
+
+{% if error %}<div class="alert alert-error" role="alert">{{ icon('alert', 18) }}<span>{{ error }}</span></div>{% endif %}
+
+<form method="post" action="{{ url_for('login_post') }}" class="form auth-form" data-once>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <div class="field">
+    <label for="email">E-mail</label>
+    <div class="input-wrap"><span class="input-icon">{{ icon('mail', 18) }}</span>
+      <input class="input has-icon" id="email" name="email" type="email" autocomplete="username" required autofocus value="{{ email or '' }}" placeholder="voce@email.com">
+    </div>
+  </div>
+  <div class="field">
+    <label for="password">Senha</label>
+    <div class="input-wrap"><span class="input-icon">{{ icon('lock', 18) }}</span>
+      <input class="input has-icon has-action" id="password" name="password" type="password" autocomplete="current-password" required placeholder="Sua senha">
+      <button type="button" class="input-action" data-toggle-password aria-label="Mostrar senha">{{ icon('eye', 18) }}</button>
+    </div>
+  </div>
+  <button class="btn btn-gold btn-block btn-lg" type="submit" data-submit><span data-submit-label>Entrar</span></button>
+  <a class="auth-link" href="{{ url_for('forgot') }}">Esqueci minha senha</a>
+</form>
+<p class="auth-note">{{ icon('lock', 14) }} Conexão e sessão protegidas. Este sistema não possui cadastro público.</p>
+{% endblock %}

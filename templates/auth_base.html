@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block body_class %}auth-body{% endblock %}
+{% block body %}
+<div class="auth">
+  <section class="auth-hero" aria-hidden="true">
+    <div class="auth-lines"></div>
+    <a class="brand brand-lg" tabindex="-1">
+      <span class="brand-mark">GM</span>
+      <span class="brand-text"><strong>GM Finanças</strong><small>Controle de recebíveis</small></span>
+    </a>
+    <div class="auth-copy">
+      <p class="eyebrow">Acesso privado</p>
+      <h1>Cada real que você tem a receber,<br><em>sob controle.</em></h1>
+      <ul class="auth-points">
+        <li>{{ icon('shield', 18) }} Painel exclusivo do administrador</li>
+        <li>{{ icon('trend', 18) }} Saldos e recebimentos atualizados na hora</li>
+        <li>{{ icon('database', 18) }} Dados guardados com backup e registro de alterações</li>
+      </ul>
+    </div>
+    <p class="auth-foot">© {{ today_iso[:4] }} GM Finanças · Uso pessoal e confidencial</p>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <a class="brand brand-mobile-auth" tabindex="-1"><span class="brand-mark">GM</span><strong>GM Finanças</strong></a>
+      {% block card %}{% endblock %}
+    </div>
+  </section>
+</div>
+{% endblock %}

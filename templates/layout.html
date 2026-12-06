@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% set ep = request.endpoint %}
+{% block body %}
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Menu principal">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <span class="brand-mark">GM</span>
+      <span class="brand-text"><strong>GM Finanças</strong><small>Controle de recebíveis</small></span>
+    </a>
+
+    <nav class="nav">
+      <span class="nav-label">Navegação</span>
+      <a class="nav-link {{ 'active' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('dashboard', 19) }}<span>Painel</span></a>
+      <a class="nav-link {{ 'active' if ep in ('debtors', 'debtor_detail') }}" href="{{ url_for('debtors') }}">{{ icon('users', 19) }}<span>Devedores</span></a>
+      <a class="nav-link {{ 'active' if ep == 'history' }}" href="{{ url_for('history') }}">{{ icon('history', 19) }}<span>Histórico</span></a>
+      <a class="nav-link {{ 'active' if ep == 'reports' }}" href="{{ url_for('reports') }}">{{ icon('chart', 19) }}<span>Relatórios</span></a>
+      <a class="nav-link {{ 'active' if ep == 'security' }}" href="{{ url_for('security') }}">{{ icon('shield', 19) }}<span>Segurança</span></a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button type="button" class="btn btn-gold btn-block" data-open="modal-debtor" data-mode="create">
+        {{ icon('plus', 18) }} Adicionar Devedor
+      </button>
+      <div class="user-chip">
+        <span class="avatar avatar-sm">{{ (current_email or '?')[:1]|upper }}</span>
+        <span class="user-meta"><b>Administrador</b><small>{{ current_email }}</small></span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="icon-btn" title="Sair" aria-label="Sair">{{ icon('logout', 18) }}</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+  <div class="scrim" data-nav-close></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Abrir menu">{{ icon('menu', 22) }}</button>
+      <a class="brand brand-mobile" href="{{ url_for('dashboard') }}"><span class="brand-mark">GM</span><strong>GM Finanças</strong></a>
+      <div class="topbar-title">{% block crumb %}{% endblock %}</div>
+      <div class="topbar-actions">
+        <span class="topbar-date">{{ icon('calendar', 16) }} {{ today_iso|date_br }}</span>
+        <button type="button" class="btn btn-gold btn-sm hide-mobile" data-open="modal-debtor" data-mode="create">{{ icon('plus', 16) }} Adicionar Devedor</button>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <nav class="tabbar" aria-label="Atalhos">
+    <a class="tab-link {{ 'active' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('dashboard', 22) }}<span>Painel</span></a>
+    <a class="tab-link {{ 'active' if ep in ('debtors', 'debtor_detail') }}" href="{{ url_for('debtors') }}">{{ icon('users', 22) }}<span>Devedores</span></a>
+    <button type="button" class="tab-fab" data-open="modal-debtor" data-mode="create" aria-label="Adicionar devedor">{{ icon('plus', 26) }}</button>
+    <a class="tab-link {{ 'active' if ep == 'history' }}" href="{{ url_for('history') }}">{{ icon('history', 22) }}<span>Histórico</span></a>
+    <a class="tab-link {{ 'active' if ep == 'reports' }}" href="{{ url_for('reports') }}">{{ icon('chart', 22) }}<span>Relatórios</span></a>
+  </nav>
+</div>
+
+{% include "_modals.html" %}
+{% endblock %}

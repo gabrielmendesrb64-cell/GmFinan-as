@@ -1,0 +1,122 @@
+{% extends "layout.html" %}
+{% block title %}Relatórios{% endblock %}
+{% block crumb %}Relatórios{% endblock %}
+{% block content %}
+<div class="page-head rise">
+  <div>
+    <p class="eyebrow">Análises</p>
+    <h1>Relatórios</h1>
+    <p class="lead">Período de {{ d_from|date_br }} a {{ d_to|date_br }}. Exporte tudo em PDF ou Excel.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-gold" href="{{ url_for('report_export', fmt='pdf', de=d_from, ate=d_to) }}">{{ icon('file', 18) }} Exportar PDF</a>
+    <a class="btn btn-outline" href="{{ url_for('report_export', fmt='xlsx', de=d_from, ate=d_to) }}">{{ icon('sheet', 18) }} Exportar Excel</a>
+  </div>
+</div>
+
+<form class="card filters filters-inline rise" style="--i:1" method="get" action="{{ url_for('reports') }}">
+  <div class="field"><label for="r-de">De</label><input class="input" id="r-de" type="date" name="de" value="{{ d_from }}"></div>
+  <div class="field"><label for="r-ate">Até</label><input class="input" id="r-ate" type="date" name="ate" value="{{ d_to }}"></div>
+  <div class="filters-actions"><button class="btn btn-gold" type="submit">Aplicar período</button>
+    <a class="btn btn-ghost" href="{{ url_for('reports') }}">Últimos 12 meses</a></div>
+</form>
+
+<section class="stats stats-4">
+  <article class="card stat rise" style="--i:2">
+    <div class="stat-top"><span class="stat-icon">{{ icon('trend', 20) }}</span><span class="stat-label">Recebido no período</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ rep.period_total }}">{{ rep.period_total|brl }}</div>
+    <div class="stat-foot"><span>{{ rep.period_count }} pagamento{{ 's' if rep.period_count != 1 }}</span></div>
+  </article>
+  <article class="card stat stat-hero rise" style="--i:3">
+    <div class="stat-top"><span class="stat-icon">{{ icon('hourglass', 20) }}</span><span class="stat-label">Total pendente</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ rep.totals.pending }}">{{ rep.totals.pending|brl }}</div>
+    <div class="stat-foot"><span>{{ rep.totals.people_owing }} pessoa{{ 's' if rep.totals.people_owing != 1 }} com saldo</span></div>
+  </article>
+  <article class="card stat stat-green rise" style="--i:4">
+    <div class="stat-top"><span class="stat-icon">{{ icon('check-circle', 20) }}</span><span class="stat-label">Dívidas quitadas</span></div>
+    <div class="stat-value serif">{{ rep.totals.quitadas }}</div>
+    <div class="stat-foot"><span>de {{ rep.totals.count }} cadastrada{{ 's' if rep.totals.count != 1 }}</span></div>
+  </article>
+  <article class="card stat {{ 'stat-red' if rep.totals.overdue_cents }} rise" style="--i:5">
+    <div class="stat-top"><span class="stat-icon">{{ icon('alert', 20) }}</span><span class="stat-label">Pendente em atraso</span></div>
+    <div class="stat-value serif" data-countup="money" data-value="{{ rep.totals.overdue_cents }}">{{ rep.totals.overdue_cents|brl }}</div>
+    <div class="stat-foot"><span>{{ rep.totals.overdue_count }} dívida{{ 's' if rep.totals.overdue_count != 1 }} vencida{{ 's' if rep.totals.overdue_count != 1 }}</span></div>
+  </article>
+</section>
+
+<section class="grid grid-2-1">
+  <article class="card card-pad rise" style="--i:6">
+    <div class="card-head"><div><h3>Total recebido por mês</h3><p>{{ rep.monthly|length }} mese{{ 's' if rep.monthly|length != 1 else '' }} no período</p></div></div>
+    <div class="chart" id="chart-monthly" role="img" aria-label="Gráfico de recebimentos por mês"></div>
+    <script type="application/json" id="data-monthly">{{ rep.monthly|tojson }}</script>
+    <div class="table-wrap mt">
+      <table class="table table-compact">
+        <thead><tr><th>Mês</th><th class="num">Pagamentos</th><th class="num">Total recebido</th></tr></thead>
+        <tbody>
+          {% for m in rep.monthly|reverse %}
+          <tr><td>{{ m.full|capitalize }}</td><td class="num">{{ m.count }}</td><td class="num {{ 'money-in-soft' if m.cents }}">{{ m.cents|brl }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><td>Total no período</td><td class="num">{{ rep.period_count }}</td><td class="num"><b>{{ rep.period_total|brl }}</b></td></tr></tfoot>
+      </table>
+    </div>
+  </article>
+
+  <article class="card card-pad rise" style="--i:7">
+    <div class="card-head"><div><h3>Pessoas que mais devem</h3><p>Maiores saldos em aberto</p></div></div>
+    {% if rep.top_debtors %}
+    <ol class="ranking">
+      {% set top = rep.top_debtors[0].remaining_cents %}
+      {% for d in rep.top_debtors %}
+      <li>
+        <span class="rank-n">{{ loop.index }}</span>
+        <div class="rank-main">
+          <div class="rank-line"><a href="{{ url_for('debtor_detail', did=d.id) }}">{{ d.name }}</a><b>{{ d.remaining_cents|brl }}</b></div>
+          <div class="bar bar-thin"><i style="--w: {{ (d.remaining_cents * 100 / top)|round(1) }}%"></i></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}<div class="empty empty-sm"><span class="empty-icon">{{ icon('check-circle', 26) }}</span><h4>Sem saldos pendentes</h4></div>{% endif %}
+  </article>
+</section>
+
+<section class="grid grid-2-1">
+  <article class="card card-pad rise" style="--i:8">
+    <div class="card-head"><div><h3>Histórico de recebimentos</h3><p>{% if rep.receipts|length > 100 %}Últimos 100 de {{ rep.receipts|length }} — a exportação traz todos{% else %}{{ rep.receipts|length }} no período{% endif %}</p></div></div>
+    {% if receipts %}
+    <div class="table-wrap">
+      <table class="table table-cards table-compact">
+        <thead><tr><th>Data</th><th>Pessoa</th><th>Forma</th><th class="num">Valor pago</th><th class="num">Saldo após</th></tr></thead>
+        <tbody>
+          {% for r in receipts %}
+          <tr>
+            <td data-label="Data">{{ r.paid_date|date_br }}</td>
+            <td data-label="Pessoa"><a class="cell-name" href="{{ url_for('debtor_detail', did=r.debtor_id) }}">{{ r.name }}</a></td>
+            <td data-label="Forma"><span class="tag">{{ r.method }}</span></td>
+            <td class="num money-in-soft" data-label="Valor pago">+{{ r.amount_cents|brl }}</td>
+            <td class="num" data-label="Saldo após">{{ r.balance_after_cents|brl }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="empty empty-sm"><span class="empty-icon">{{ icon('banknote', 26) }}</span><h4>Sem pagamentos no período</h4></div>{% endif %}
+  </article>
+
+  <article class="card card-pad rise" style="--i:9">
+    <div class="card-head"><div><h3>Dívidas quitadas</h3><p>{{ rep.quitadas|length }} no total</p></div></div>
+    {% if rep.quitadas %}
+    <ul class="feed feed-compact">
+      {% for d in rep.quitadas %}
+      <li>
+        <span class="feed-icon in">{{ icon('check', 17) }}</span>
+        <div class="feed-main"><a href="{{ url_for('debtor_detail', did=d.id) }}">{{ d.name }}</a><small>Quitada em {{ d.last_payment_date|date_br }}</small></div>
+        <b>{{ d.total_cents|brl }}</b>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty empty-sm"><span class="empty-icon">{{ icon('hourglass', 26) }}</span><h4>Nenhuma quitada ainda</h4></div>{% endif %}
+  </article>
+</section>
+{% endblock %}

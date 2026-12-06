@@ -1,0 +1,41 @@
+{% macro field(id, name, label, type="text", required=False, placeholder="", hint="", maxlength=None, money=False, value="", autocomplete="off", span=1) -%}
+<div class="field {{ 'span-2' if span == 2 }}" data-field="{{ name }}">
+  <label for="{{ id }}">{{ label }}{% if required %}<span class="req" aria-hidden="true">*</span>{% else %}<span class="opt">opcional</span>{% endif %}</label>
+  {% if money %}
+  <div class="input-wrap"><span class="input-prefix">R$</span>
+    <input class="input has-prefix" id="{{ id }}" name="{{ name }}" type="text" inputmode="numeric" data-money placeholder="{{ placeholder or '0,00' }}" value="{{ value }}" autocomplete="off">
+  </div>
+  {% else %}
+  <input class="input" id="{{ id }}" name="{{ name }}" type="{{ type }}" placeholder="{{ placeholder }}" value="{{ value }}"
+         {% if maxlength %}maxlength="{{ maxlength }}"{% endif %} autocomplete="{{ autocomplete }}">
+  {% endif %}
+  {% if hint %}<p class="field-hint">{{ hint }}</p>{% endif %}
+  <p class="field-error" hidden></p>
+</div>
+{%- endmacro %}
+
+{% macro textarea(id, name, label, rows=3, required=False, placeholder="", maxlength=None, span=2) -%}
+<div class="field {{ 'span-2' if span == 2 }}" data-field="{{ name }}">
+  <label for="{{ id }}">{{ label }}{% if required %}<span class="req" aria-hidden="true">*</span>{% else %}<span class="opt">opcional</span>{% endif %}</label>
+  <textarea class="input" id="{{ id }}" name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}"
+            {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}></textarea>
+  <p class="field-error" hidden></p>
+</div>
+{%- endmacro %}
+
+{% macro badges(d) -%}
+  {% if d.status == 'quitado' %}<span class="badge badge-paid"><i></i>Quitado</span>
+  {% elif d.status == 'parcial' %}<span class="badge badge-partial"><i></i>Pagamento parcial</span>
+  {% else %}<span class="badge badge-open"><i></i>Em aberto</span>{% endif %}
+  {% if d.overdue %}<span class="badge badge-late"><i></i>Atrasado</span>{% endif %}
+{%- endmacro %}
+
+{% macro pager(pg, endpoint, args) -%}
+{% if pg.pages > 1 %}
+<nav class="pager" aria-label="Paginação">
+  {% if pg.page > 1 %}<a class="pager-btn" href="{{ url_for(endpoint, p=pg.page - 1, **args) }}">{{ icon('chevron-left', 16) }} Anterior</a>{% else %}<span class="pager-btn disabled">{{ icon('chevron-left', 16) }} Anterior</span>{% endif %}
+  <span class="pager-info">Página {{ pg.page }} de {{ pg.pages }} · {{ pg.total }} registro{{ 's' if pg.total != 1 }}</span>
+  {% if pg.page < pg.pages %}<a class="pager-btn" href="{{ url_for(endpoint, p=pg.page + 1, **args) }}">Próxima {{ icon('chevron-right', 16) }}</a>{% else %}<span class="pager-btn disabled">Próxima {{ icon('chevron-right', 16) }}</span>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}

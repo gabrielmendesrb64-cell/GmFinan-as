@@ -112,14 +112,15 @@ def cmd_demo(app):
                 created = (t - timedelta(days=ago)).isoformat()
                 cur = con.execute(
                     "INSERT INTO debtors(name,contact,total_cents,created_date,due_date,description,notes,created_at,updated_at)"
-                    " VALUES(?,?,?,?,?,?,?,?,?)",
+                    " VALUES(?,?,?,?,?,?,?,?,?) RETURNING id",
                     (name, contact or None, total * 100, created, (t + timedelta(days=due_in)).isoformat(),
                      desc, None, ts, ts))
+                debtor_id = cur.fetchone()["id"]
                 for days_ago, value, method in pays:
                     con.execute(
                         "INSERT INTO payments(debtor_id,amount_cents,paid_date,method,notes,created_at,updated_at)"
                         " VALUES(?,?,?,?,?,?,?)",
-                        (cur.lastrowid, value * 100, (t - timedelta(days=days_ago)).isoformat(), method, None, ts, ts))
+                        (debtor_id, value * 100, (t - timedelta(days=days_ago)).isoformat(), method, None, ts, ts))
         finally:
             con.close()
     print("Dados de demonstração carregados (10 devedores fictícios).")

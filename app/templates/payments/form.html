@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import field, status_badge %}
+{% block title %}{{ 'Editar pagamento' if payment else 'Registrar pagamento' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">
+      <a href="{{ url_for('debtors.index') }}">Pessoas que me devem</a><i class="bi bi-chevron-right"></i>
+      <a href="{{ url_for('debtors.detail', debtor_id=debt.debtor_id) }}">{{ debt.debtor.full_name }}</a>
+    </div>
+    <h1>{{ 'Editar pagamento' if payment else 'Registrar pagamento' }}</h1>
+    <p class="sub">{{ debt.description or 'Empréstimo' }} de {{ debt.loan_date | data }}</p>
+  </div>
+</div>
+
+<div class="grid detail-grid">
+  <section class="card reveal">
+    <div class="card-body">
+      <form method="post" novalidate class="form-grid">
+        {{ form.hidden_tag() }}
+        {{ field(form.amount, prefix="R$", attrs={'data-money': True, 'inputmode': 'numeric', 'class': 'money', 'placeholder': '0,00', 'autocomplete': 'off', 'autofocus': True}) }}
+        {{ field(form.paid_on) }}
+        {{ field(form.notes, cls="full", attrs={'maxlength': 500, 'placeholder': 'Ex.: Pix, dinheiro, transferência…'}) }}
+
+        {% if needs_confirm %}
+        <div class="callout full">
+          <strong><i class="bi bi-exclamation-triangle"></i> O valor informado é maior que o saldo devedor ({{ balance | brl }}).</strong>
+          <p class="small muted">Para registrar mesmo assim, marque a confirmação abaixo. A dívida ficará quitada e a diferença aparecerá como "pago a mais".</p>
+          <label class="check mt">{{ form.confirm_overpay() }} {{ form.confirm_overpay.label.text }}</label>
+        </div>
+        {% endif %}
+
+        <div class="form-actions full">
+          <a href="{{ url_for('debtors.detail', debtor_id=debt.debtor_id) }}" class="btn btn-ghost">Cancelar</a>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> {{ 'Salvar' if payment else 'Registrar pagamento' }}</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <aside class="card kpi hero summary-box reveal">
+    <span class="kpi-label">{{ 'Saldo sem este pagamento' if payment else 'Saldo devedor atual' }}</span>
+    <div class="big num">{{ (balance if balance > 0 else 0) | brl }}</div>
+    <div class="info-list">
+      <div><span>Valor original</span><p class="num">{{ debt.amount | brl }}</p></div>
+      <div><span>Já pago</span><p class="num">{{ (debt.amount - balance) | brl }}</p></div>
+    </div>
+    {% if not payment and balance > 0 %}
+    <a href="{{ url_for('debtors.new_payment', debt_id=debt.id, total=1) }}" class="btn btn-block mt btn-dark"><i class="bi bi-check2-all"></i> Preencher valor total</a>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

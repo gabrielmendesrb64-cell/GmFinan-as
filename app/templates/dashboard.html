@@ -1,0 +1,123 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import initials, status_badge %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">{{ today | data }}</div>
+    <h1>Olá, {{ current_user.first_name }}.</h1>
+    <p class="sub">Este é o resumo de tudo o que você emprestou e recebeu.</p>
+  </div>
+  <div class="actions">
+    <a href="{{ url_for('main.payments') }}" class="btn"><i class="bi bi-clock-history"></i> <span class="hide-sm">Pagamentos</span></a>
+    <a href="{{ url_for('debtors.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Novo cadastro</a>
+  </div>
+</div>
+
+<div class="grid kpis">
+  <div class="card kpi hero reveal">
+    <div class="kpi-top"><span class="kpi-label">Tenho a receber</span><span class="kpi-icon"><i class="bi bi-hourglass-split"></i></span></div>
+    <div class="kpi-value num">{{ stats.total_pending | brl }}</div>
+    <div class="kpi-foot">{{ stats.open_debts }} dívida{{ 's' if stats.open_debts != 1 }} em aberto</div>
+  </div>
+  <div class="card kpi reveal">
+    <div class="kpi-top"><span class="kpi-label">Já recebi</span><span class="kpi-icon"><i class="bi bi-arrow-down-left"></i></span></div>
+    <div class="kpi-value num">{{ stats.total_received | brl }}</div>
+    <div class="kpi-foot">{{ stats.received_month | brl }} neste mês</div>
+  </div>
+  <div class="card kpi reveal">
+    <div class="kpi-top"><span class="kpi-label">Total emprestado</span><span class="kpi-icon"><i class="bi bi-arrow-up-right"></i></span></div>
+    <div class="kpi-value num">{{ stats.total_lent | brl }}</div>
+    <div class="kpi-foot"><span class="num">{{ stats.recovery_rate }}%</span> recuperado</div>
+  </div>
+  <div class="card kpi reveal">
+    <div class="kpi-top"><span class="kpi-label">Pessoas</span><span class="kpi-icon"><i class="bi bi-people"></i></span></div>
+    <div class="kpi-value num">{{ stats.people }}</div>
+    <div class="kpi-foot">cadastrada{{ 's' if stats.people != 1 }}</div>
+  </div>
+</div>
+
+<div class="grid kpis-sm">
+  <div class="card mini reveal d1"><span class="kpi-icon"><i class="bi bi-circle"></i></span><div><strong>{{ stats.open_debts }}</strong><span>Dívidas em aberto</span></div></div>
+  <div class="card mini reveal d1"><span class="kpi-icon"><i class="bi bi-check2-circle"></i></span><div><strong>{{ stats.paid_debts }}</strong><span>Dívidas quitadas</span></div></div>
+  <div class="card mini reveal d2"><span class="kpi-icon"><i class="bi bi-calendar-x"></i></span><div><strong>{{ stats.overdue_debts }}</strong><span>Vencidas</span></div></div>
+  <div class="card mini reveal d2"><span class="kpi-icon"><i class="bi bi-percent"></i></span><div><strong>{{ stats.recovery_rate }}%</strong><span>Taxa de recuperação</span></div></div>
+</div>
+
+<div class="grid dash-grid">
+  <section class="card reveal d2">
+    <div class="card-head">
+      <h2>Evolução dos recebimentos</h2>
+      <div class="legend"><span><i class="lg-white"></i>Recebido</span><span><i class="lg-dash"></i>Emprestado</span></div>
+    </div>
+    <div class="card-body"><div class="chart-wrap"><canvas id="chart-monthly" aria-label="Gráfico de recebimentos por mês" role="img"></canvas></div></div>
+  </section>
+
+  <section class="card reveal d3">
+    <div class="card-head"><h2>Emprestado × Recebido × Pendente</h2></div>
+    <div class="card-body">
+      <div class="chart-wrap sm"><canvas id="chart-overview" aria-label="Gráfico comparativo" role="img"></canvas></div>
+      <div class="progress mt"><span data-pct="{{ stats.recovery_rate }}"></span></div>
+      <p class="xs muted mt-s">{{ stats.recovery_rate }}% do valor emprestado já voltou para você.</p>
+    </div>
+  </section>
+</div>
+
+<div class="grid dash-grid">
+  <section class="card reveal d2">
+    <div class="card-head"><h2>Pagamentos recebidos recentemente</h2><a href="{{ url_for('main.payments') }}" class="btn btn-ghost btn-sm">Ver todos <i class="bi bi-arrow-right"></i></a></div>
+    {% if recent %}
+    <ul class="list">
+      {% for p, person in recent %}
+      <li>
+        <a class="row-link" href="{{ url_for('debtors.detail', debtor_id=person.id) }}">
+          <div class="avatar">{{ initials(person.full_name) }}</div>
+          <div class="grow"><div class="title">{{ person.full_name }}</div><div class="meta">{{ p.paid_on | data }}{% if p.notes %} · {{ p.notes }}{% endif %}</div></div>
+          <div class="num nowrap">+ {{ p.amount | brl }}</div>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty"><i class="bi bi-inbox"></i>Nenhum pagamento registrado ainda.</div>
+    {% endif %}
+  </section>
+
+  <section class="card reveal d3">
+    <div class="card-head"><h2>Próximos vencimentos</h2></div>
+    {% if upcoming %}
+    <ul class="list">
+      {% for d in upcoming %}
+      <li>
+        <a class="row-link" href="{{ url_for('debtors.detail', debtor_id=d.debtor_id) }}">
+          <div class="grow"><div class="title">{{ d.debtor.full_name }}</div><div class="meta">vence {{ d.due_date | data }}</div></div>
+          <div class="right">
+            <div class="num nowrap">{{ d.pending | brl }}</div>
+            {{ status_badge(d.status, d.due_date, today) }}
+          </div>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty"><i class="bi bi-calendar-check"></i>Nenhuma dívida com data prevista em aberto.</div>
+    {% endif %}
+  </section>
+</div>
+
+{% if stats.people == 0 %}
+<section class="card card-pad reveal callout-start">
+  <div class="empty">
+    <i class="bi bi-person-plus"></i>
+    <strong>Comece cadastrando a primeira pessoa que te deve.</strong><br>
+    Os números e gráficos acima são atualizados automaticamente.
+    <br><a href="{{ url_for('debtors.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Cadastrar agora</a>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="chart-data">{{ chart_data | tojson_safe }}</script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+{% endblock %}

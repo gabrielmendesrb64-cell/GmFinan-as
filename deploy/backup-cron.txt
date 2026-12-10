@@ -1,0 +1,2 @@
+# Backup automático diário às 03:00 (VPS Linux). Edite com: crontab -e
+0 3 * * * cd /opt/gm-financas && ./scripts/backup.sh >> backups/backup.log 2>&1

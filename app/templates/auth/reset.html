@@ -1,0 +1,13 @@
+{% extends "auth/_layout.html" %}
+{% from "partials/macros.html" import password %}
+{% block title %}Nova senha{% endblock %}
+{% block card %}
+<h2>Criar nova senha</h2>
+<p class="sub">Depois de salvar, todas as sessões abertas serão encerradas.</p>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ password(form.password, autocomplete="new-password", hint="Mínimo de 8 caracteres, com letras e números.") }}
+  {{ password(form.confirm, autocomplete="new-password") }}
+  <button type="submit" class="btn btn-primary btn-lg btn-block">Salvar nova senha</button>
+</form>
+{% endblock %}

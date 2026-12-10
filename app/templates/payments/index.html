@@ -1,0 +1,63 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import initials %}
+{% block title %}Pagamentos{% endblock %}
+{% set qargs = {'inicio': start.isoformat() if start else None, 'fim': end.isoformat() if end else None, 'q': q or None} %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Controle</div>
+    <h1>Pagamentos recebidos</h1>
+    <p class="sub">Consulte os recebimentos por período.</p>
+  </div>
+  <div class="actions">
+    <div class="dropdown" data-dropdown>
+      <button type="button" class="btn" data-dropdown-trigger><i class="bi bi-download"></i> Exportar <i class="bi bi-chevron-down xs"></i></button>
+      <div class="dropdown-menu">
+        <a href="{{ url_for('reports.payments_report', fmt='pdf', **qargs) }}"><i class="bi bi-file-earmark-pdf"></i> Relatório em PDF</a>
+        <a href="{{ url_for('reports.payments_report', fmt='xlsx', **qargs) }}"><i class="bi bi-file-earmark-spreadsheet"></i> Planilha Excel</a>
+        <a href="{{ url_for('reports.payments_report', fmt='csv', **qargs) }}"><i class="bi bi-filetype-csv"></i> Arquivo CSV</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="grid kpis-sm">
+  <div class="card mini reveal"><span class="kpi-icon"><i class="bi bi-cash-stack"></i></span><div><strong>{{ total | brl }}</strong><span>Total no período</span></div></div>
+  <div class="card mini reveal"><span class="kpi-icon"><i class="bi bi-receipt"></i></span><div><strong>{{ rows | length }}</strong><span>Pagamentos</span></div></div>
+</div>
+
+<section class="card reveal mt-l">
+  <form method="get" class="toolbar">
+    <div class="search">
+      <i class="bi bi-search"></i>
+      <input type="search" name="q" value="{{ q }}" placeholder="Filtrar por pessoa…" maxlength="100" aria-label="Filtrar por pessoa">
+    </div>
+    <label class="field-inline"><span class="xs muted">De</span><input type="date" name="inicio" value="{{ start.isoformat() if start }}"></label>
+    <label class="field-inline"><span class="xs muted">Até</span><input type="date" name="fim" value="{{ end.isoformat() if end }}"></label>
+    <button type="submit" class="btn"><i class="bi bi-funnel"></i> Filtrar</button>
+    {% if start or end or q %}<a href="{{ url_for('main.payments') }}" class="btn btn-ghost">Limpar</a>{% endif %}
+  </form>
+
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table stack">
+      <thead><tr><th>Data</th><th>Pessoa</th><th>Empréstimo</th><th>Observações</th><th class="right">Valor</th></tr></thead>
+      <tbody>
+        {% for p, d, person in rows %}
+        <tr class="clickable" data-href="{{ url_for('debtors.detail', debtor_id=person.id) }}">
+          <td class="num nowrap" data-label="Data">{{ p.paid_on | data }}</td>
+          <td><div class="person"><div class="avatar">{{ initials(person.full_name) }}</div><strong>{{ person.full_name }}</strong></div></td>
+          <td data-label="Empréstimo" class="muted">{{ d.description or 'Empréstimo de ' ~ (d.loan_date | data) }}</td>
+          <td data-label="Obs." class="muted">{{ p.notes or '—' }}</td>
+          <td class="right num nowrap" data-label="Valor">+ {{ p.amount | brl }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="4">Total</td><td class="right num">{{ total | brl }}</td></tr></tfoot>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><i class="bi bi-inbox"></i>Nenhum pagamento encontrado neste período.</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;color:#111">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e2e2;border-radius:14px">
+        <tr><td style="background:#0a0a0a;color:#fff;padding:22px 28px;border-radius:14px 14px 0 0;font-weight:bold;letter-spacing:3px;font-size:14px">GM FINANÇAS</td></tr>
+        <tr><td style="padding:28px">
+          <p style="font-size:18px;font-weight:bold;margin:0 0 12px">Olá, {{ user.first_name }}!</p>
+          <p style="font-size:15px;line-height:1.6;margin:0 0 22px">Recebemos um pedido para redefinir sua senha. Clique no botão abaixo para criar uma nova. O link vale por {{ hours }} hora(s) e só pode ser usado uma vez.</p>
+          <p style="margin:0 0 24px"><a href="{{ link }}" style="background:#0a0a0a;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold;display:inline-block">Criar nova senha</a></p>
+          <p style="font-size:13px;color:#666;line-height:1.6;margin:0">Se você não pediu isso, ignore este e-mail — sua senha continua a mesma.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

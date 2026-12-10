@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import initials %}
+{% set ep = request.endpoint or '' %}
+
+{% block body %}
+<div class="app">
+  <aside class="sidebar" aria-label="Menu principal">
+    <a href="{{ url_for('main.dashboard') }}" class="brand">
+      <div class="brand-mark">GM</div>
+      <div class="brand-name">GM <span>FINANÇAS</span></div>
+    </a>
+
+    <nav class="nav">
+      <span class="nav-label">Visão geral</span>
+      <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if ep == 'main.dashboard' }}"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+      <span class="nav-label">Controle</span>
+      <a href="{{ url_for('debtors.index') }}" class="{{ 'active' if ep.startswith('debtors.') and ep not in ('debtors.new_payment', 'debtors.edit_payment') }}"><i class="bi bi-people"></i> Pessoas que me devem</a>
+      <a href="{{ url_for('debtors.create') }}" class="{{ 'active' if ep == 'debtors.create' }}"><i class="bi bi-person-plus"></i> Novo cadastro</a>
+      <a href="{{ url_for('main.payments') }}" class="{{ 'active' if ep in ('main.payments', 'debtors.new_payment', 'debtors.edit_payment') }}"><i class="bi bi-cash-stack"></i> Pagamentos</a>
+      <span class="nav-label">Conta</span>
+      <a href="{{ url_for('auth.profile') }}" class="{{ 'active' if ep == 'auth.profile' }}"><i class="bi bi-shield-lock"></i> Perfil e segurança</a>
+      {% if current_user.is_admin %}
+      <a href="{{ url_for('admin.users') }}" class="{{ 'active' if ep.startswith('admin.') }}"><i class="bi bi-person-gear"></i> Usuários</a>
+      {% endif %}
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-chip">
+        <div class="avatar">{{ initials(current_user.name) }}</div>
+        <div class="who"><strong>{{ current_user.name }}</strong><span>{{ current_user.email }}</span></div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="icon-btn" title="Sair" aria-label="Sair"><i class="bi bi-box-arrow-right"></i></button>
+        </form>
+      </div>
+    </div>
+  </aside>
+  <div class="scrim"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" data-nav-toggle aria-label="Abrir menu"><i class="bi bi-list"></i></button>
+      <a href="{{ url_for('main.dashboard') }}" class="brand brand-compact">
+        <div class="brand-mark">GM</div>
+        <div class="brand-name">GM <span>FINANÇAS</span></div>
+      </a>
+      <a href="{{ url_for('debtors.create') }}" class="icon-btn" aria-label="Novo cadastro"><i class="bi bi-plus-lg"></i></a>
+    </header>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

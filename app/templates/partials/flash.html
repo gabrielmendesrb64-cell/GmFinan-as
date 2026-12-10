@@ -1,0 +1,14 @@
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flashes" role="status" aria-live="polite">
+    {% for category, message in messages %}
+      {% set icon = {'success': 'bi-check2-circle', 'error': 'bi-exclamation-octagon', 'info': 'bi-info-circle'}.get(category, 'bi-info-circle') %}
+      <div class="flash {{ category }}">
+        <i class="bi {{ icon }} lead"></i>
+        <div class="grow">{{ message }}</div>
+        <button type="button" aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}

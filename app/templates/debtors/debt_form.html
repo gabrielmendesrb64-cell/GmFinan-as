@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import field %}
+{% block title %}{{ 'Novo empréstimo' if not debt else 'Editar empréstimo' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">
+      <a href="{{ url_for('debtors.index') }}">Pessoas que me devem</a><i class="bi bi-chevron-right"></i>
+      <a href="{{ url_for('debtors.detail', debtor_id=debtor.id) }}">{{ debtor.full_name }}</a>
+    </div>
+    <h1>{{ 'Novo empréstimo' if not debt else 'Editar empréstimo' }}</h1>
+    <p class="sub">{{ 'Registre um novo valor emprestado para ' ~ debtor.full_name ~ '.' if not debt else 'O saldo e a situação serão recalculados automaticamente.' }}</p>
+  </div>
+</div>
+
+<section class="card reveal form-card">
+  <div class="card-body">
+    <form method="post" novalidate class="form-grid">
+      {{ form.hidden_tag() }}
+      {{ field(form.description, cls="full", attrs={'maxlength': 255, 'placeholder': 'Ex.: Empréstimo para reforma'}) }}
+      {{ field(form.amount, prefix="R$", attrs={'data-money': True, 'inputmode': 'numeric', 'class': 'money', 'placeholder': '0,00', 'autocomplete': 'off'}) }}
+      {{ field(form.loan_date) }}
+      {{ field(form.due_date, hint="Opcional.") }}
+      <div></div>
+      {{ field(form.debt_notes, cls="full", attrs={'rows': 3}) }}
+      {% if debt and debt.payments %}
+      <div class="callout full small">
+        <strong>Pagamentos já registrados: {{ debt.total_paid | brl }}</strong>
+        Se o novo valor for menor ou igual ao total pago, a dívida ficará como quitada.
+      </div>
+      {% endif %}
+      <div class="form-actions full">
+        <a href="{{ url_for('debtors.detail', debtor_id=debtor.id) }}" class="btn btn-ghost">Cancelar</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Salvar</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

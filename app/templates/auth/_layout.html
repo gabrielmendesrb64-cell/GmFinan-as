@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="auth">
+  <section class="auth-art" aria-hidden="true">
+    <div class="brand">
+      <div class="brand-mark">GM</div>
+      <div class="brand-name">GM <span>FINANÇAS</span></div>
+    </div>
+    <h1>Cada real emprestado, <em>sob controle.</em></h1>
+    <div class="ticker">
+      <div><span>Saldo devedor</span><b>calculado automaticamente</b></div>
+      <div><span>Pagamentos parciais</span><b>histórico completo</b></div>
+      <div><span>Relatórios</span><b>PDF · Excel · CSV</b></div>
+    </div>
+  </section>
+  <section class="auth-panel">
+    <div class="auth-card">
+      <div class="brand auth-mobile-brand">
+        <div class="brand-mark">GM</div>
+        <div class="brand-name">GM <span>FINANÇAS</span></div>
+      </div>
+      {% block card %}{% endblock %}
+    </div>
+  </section>
+</div>
+{% endblock %}

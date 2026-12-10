@@ -1,0 +1,49 @@
+{# Macros reutilizáveis de formulário e status #}
+
+{% macro field(f, cls="", hint=None, prefix=None, attrs={}) %}
+  <div class="field {{ cls }} {% if f.errors %}has-error{% endif %}">
+    {{ f.label }}
+    {% if prefix %}
+      <div class="input-prefix"><span>{{ prefix }}</span>{{ f(**attrs) }}</div>
+    {% else %}
+      {{ f(**attrs) }}
+    {% endif %}
+    {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+    {% for e in f.errors %}<span class="error">{{ e }}</span>{% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro password(f, cls="", autocomplete="current-password", hint=None) %}
+  <div class="field {{ cls }} {% if f.errors %}has-error{% endif %}">
+    {{ f.label }}
+    <div class="input-suffix">
+      {{ f(autocomplete=autocomplete, maxlength=128) }}
+      <button type="button" class="icon-btn" data-toggle-password aria-label="Mostrar senha"><i class="bi bi-eye"></i></button>
+    </div>
+    {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+    {% for e in f.errors %}<span class="error">{{ e }}</span>{% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro status_badge(status, due=None, today=None) %}
+  {% if status == 'quitada' %}
+    <span class="badge badge-paid">Quitada</span>
+  {% elif status == 'aberta' %}
+    {% if due and today and due < today %}
+      <span class="badge badge-late">Atrasada</span>
+    {% else %}
+      <span class="badge badge-open">Em aberto</span>
+    {% endif %}
+  {% else %}
+    <span class="badge badge-none">Sem dívidas</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro initials(name) -%}
+  {%- set parts = (name or '?').split() -%}
+  {{- (parts[0][0] ~ (parts[-1][0] if parts|length > 1 else '')) | upper -}}
+{%- endmacro %}
+
+{% macro money(value) -%}
+  <span class="num">{{ value | brl }}</span>
+{%- endmacro %}

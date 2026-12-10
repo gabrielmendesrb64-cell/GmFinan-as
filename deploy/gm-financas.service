@@ -1,0 +1,21 @@
+# systemd — /etc/systemd/system/gm-financas.service
+# sudo systemctl daemon-reload && sudo systemctl enable --now gm-financas
+[Unit]
+Description=GM FINANCAS (gunicorn)
+After=network.target
+
+[Service]
+User=gmfinancas
+Group=gmfinancas
+WorkingDirectory=/opt/gm-financas
+EnvironmentFile=/opt/gm-financas/.env
+Environment=PATH=/opt/gm-financas/.venv/bin:/usr/bin
+Environment=PORT=8000
+ExecStartPre=/opt/gm-financas/.venv/bin/flask db upgrade
+ExecStartPre=/opt/gm-financas/.venv/bin/flask ensure-admin
+ExecStart=/opt/gm-financas/.venv/bin/gunicorn wsgi:app -c gunicorn.conf.py --bind 127.0.0.1:8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

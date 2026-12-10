@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import field, password %}
+{% block title %}Perfil e segurança{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Conta</div>
+    <h1>Perfil e segurança</h1>
+    <p class="sub">{{ current_user.email }}{% if current_user.is_admin %} · <span class="badge badge-admin">Administrador</span>{% endif %}</p>
+  </div>
+</div>
+
+<div class="grid dash-grid">
+  <section class="card reveal">
+    <div class="card-head"><h2>Alterar senha</h2><span class="muted">Encerra as sessões em outros aparelhos</span></div>
+    <div class="card-body">
+      <form method="post" novalidate class="form-grid">
+        {{ pwd_form.hidden_tag() }}
+        {{ password(pwd_form.current_password, cls="full") }}
+        {{ password(pwd_form.password, autocomplete="new-password", hint="Mínimo de 8 caracteres, com letras e números.") }}
+        {{ password(pwd_form.confirm, autocomplete="new-password") }}
+        <div class="form-actions full"><button type="submit" class="btn btn-primary"><i class="bi bi-key"></i> Alterar senha</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card reveal">
+    <div class="card-head"><h2>Dados pessoais</h2></div>
+    <div class="card-body">
+      <form method="post" novalidate class="form-grid">
+        {{ profile_form.hidden_tag() }}
+        {{ field(profile_form.name, cls="full", attrs={'maxlength': 120}) }}
+        <div class="field full"><label>E-mail</label><input type="email" value="{{ current_user.email }}" disabled></div>
+        <div class="form-actions full"><button type="submit" class="btn">Salvar</button></div>
+      </form>
+      <p class="small muted" >Conta criada em {{ current_user.created_at | data }}.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

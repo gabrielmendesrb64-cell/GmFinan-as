@@ -1,0 +1,100 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import initials, status_badge %}
+{% block title %}Pessoas que me devem{% endblock %}
+{% set export_args = {'q': args.q, 'status': args.status, 'ordem': args.ordem} %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Controle</div>
+    <h1>Pessoas que me devem</h1>
+    <p class="sub">{{ page.total }} pessoa{{ 's' if page.total != 1 }} encontrada{{ 's' if page.total != 1 }}</p>
+  </div>
+  <div class="actions">
+    <div class="dropdown" data-dropdown>
+      <button type="button" class="btn" data-dropdown-trigger><i class="bi bi-download"></i> Exportar <i class="bi bi-chevron-down xs"></i></button>
+      <div class="dropdown-menu">
+        <a href="{{ url_for('reports.debtors_report', fmt='pdf', **export_args) }}"><i class="bi bi-file-earmark-pdf"></i> Relatório em PDF</a>
+        <a href="{{ url_for('reports.debtors_report', fmt='xlsx', **export_args) }}"><i class="bi bi-file-earmark-spreadsheet"></i> Planilha Excel</a>
+        <a href="{{ url_for('reports.debtors_report', fmt='csv', **export_args) }}"><i class="bi bi-filetype-csv"></i> Arquivo CSV</a>
+      </div>
+    </div>
+    <a href="{{ url_for('debtors.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Novo cadastro</a>
+  </div>
+</div>
+
+<section class="card reveal">
+  <form method="get" class="toolbar" role="search">
+    <div class="search">
+      <i class="bi bi-search"></i>
+      <input type="search" name="q" value="{{ args.q }}" placeholder="Pesquisar pelo nome…" aria-label="Pesquisar pelo nome" maxlength="100">
+    </div>
+    <input type="hidden" name="status" value="{{ args.status }}">
+    <select name="ordem" data-autosubmit aria-label="Ordenar" class="select-auto">
+      {% for key, label in sort_options.items() %}
+      <option value="{{ key }}" {{ 'selected' if args.ordem == key }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <div class="segmented" role="tablist" aria-label="Filtrar situação">
+      {% for key, label in status_options.items() %}
+      <a href="{{ url_for('debtors.index', q=args.q or None, ordem=args.ordem, status=key) }}" class="{{ 'on' if args.status == key }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn btn-sm sr-only">Buscar</button>
+  </form>
+
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table stack">
+      <thead>
+        <tr>
+          <th>Pessoa</th>
+          <th class="right">Emprestado</th>
+          <th class="right">Recebido</th>
+          <th class="right">Saldo devedor</th>
+          <th>Situação</th>
+          <th>Vencimento</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in page.items %}
+        {% set url = url_for('debtors.detail', debtor_id=r.debtor.id) %}
+        <tr class="clickable" data-href="{{ url }}">
+          <td>
+            <a href="{{ url }}" class="person">
+              <div class="avatar">{{ initials(r.debtor.full_name) }}</div>
+              <div><strong>{{ r.debtor.full_name }}</strong><small>{{ r.debtor.phone | telefone }}</small></div>
+            </a>
+          </td>
+          <td class="right num" data-label="Emprestado">{{ r.lent | brl }}</td>
+          <td class="right num" data-label="Recebido">{{ r.received | brl }}</td>
+          <td class="right num strong" data-label="Saldo">{{ r.pending | brl }}</td>
+          <td data-label="Situação">{{ status_badge(r.status, r.next_due, today) }}</td>
+          <td data-label="Vencimento" class="muted">{{ r.next_due | data }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.pages > 1 %}
+  <div class="pagination">
+    <span>Página {{ page.page }} de {{ page.pages }}</span>
+    <div class="actions">
+      {% if page.has_prev %}<a class="btn btn-sm" href="{{ url_for('debtors.index', page=page.prev_num, **export_args) }}"><i class="bi bi-chevron-left"></i> Anterior</a>{% endif %}
+      {% if page.has_next %}<a class="btn btn-sm" href="{{ url_for('debtors.index', page=page.next_num, **export_args) }}">Próxima <i class="bi bi-chevron-right"></i></a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty">
+    <i class="bi bi-people"></i>
+    {% if args.q or args.status != 'todas' %}
+      Nenhuma pessoa encontrada com esses filtros.
+      <br><a class="btn" href="{{ url_for('debtors.index') }}">Limpar filtros</a>
+    {% else %}
+      Você ainda não cadastrou ninguém.
+      <br><a class="btn btn-primary" href="{{ url_for('debtors.create') }}"><i class="bi bi-plus-lg"></i> Cadastrar primeira pessoa</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

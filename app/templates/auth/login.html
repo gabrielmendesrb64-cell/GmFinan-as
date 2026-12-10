@@ -1,0 +1,20 @@
+{% extends "auth/_layout.html" %}
+{% from "partials/macros.html" import field, password %}
+{% block title %}Entrar{% endblock %}
+{% block card %}
+<h2>Entrar</h2>
+<p class="sub">Acesse seu painel financeiro.</p>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ field(form.email, attrs={'autocomplete': 'email', 'autofocus': True, 'placeholder': 'voce@email.com'}) }}
+  {{ password(form.password) }}
+  <div class="between">
+    <label class="check">{{ form.remember() }} Manter conectado</label>
+    <a class="link small" href="{{ url_for('auth.forgot_password') }}">Esqueci minha senha</a>
+  </div>
+  <button type="submit" class="btn btn-primary btn-lg btn-block">Entrar <i class="bi bi-arrow-right"></i></button>
+</form>
+{% if ALLOW_REGISTRATION %}
+<p class="auth-foot">Ainda não tem conta? <a class="link" href="{{ url_for('auth.register') }}">Criar conta</a></p>
+{% endif %}
+{% endblock %}

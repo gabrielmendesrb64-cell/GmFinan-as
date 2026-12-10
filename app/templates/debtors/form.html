@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import field %}
+{% block title %}{{ 'Novo cadastro' if mode == 'create' else 'Editar ' ~ debtor.full_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">
+      <a href="{{ url_for('debtors.index') }}">Pessoas que me devem</a>
+      {% if mode == 'edit' %}<i class="bi bi-chevron-right"></i><a href="{{ url_for('debtors.detail', debtor_id=debtor.id) }}">{{ debtor.full_name }}</a>{% endif %}
+    </div>
+    <h1>{{ 'Cadastrar pessoa' if mode == 'create' else 'Editar dados' }}</h1>
+    <p class="sub">{{ 'Dados da pessoa e do valor emprestado.' if mode == 'create' else 'Altere os dados pessoais. Para mudar valores, edite o empréstimo na página da pessoa.' }}</p>
+  </div>
+</div>
+
+<section class="card reveal form-card">
+  <div class="card-body">
+    <form method="post" novalidate class="form-grid">
+      {{ form.hidden_tag() }}
+      <div class="form-section full">Dados da pessoa</div>
+      {{ field(form.full_name, cls="full", attrs={'autofocus': mode == 'create', 'maxlength': 150, 'autocomplete': 'off'}) }}
+      {{ field(form.phone, attrs={'data-phone': True, 'inputmode': 'tel', 'placeholder': '(11) 99999-9999', 'type': 'tel'}) }}
+      {{ field(form.cpf, attrs={'data-cpf': True, 'inputmode': 'numeric', 'placeholder': '000.000.000-00'}) }}
+      {{ field(form.description, cls="full", attrs={'maxlength': 500, 'placeholder': 'Ex.: Empréstimo para conserto do carro'}) }}
+      {{ field(form.notes, cls="full", attrs={'rows': 3, 'placeholder': 'Informações adicionais sobre a pessoa'}) }}
+
+      {% if mode == 'create' %}
+      <div class="form-section full">Empréstimo</div>
+      {{ field(form.amount, prefix="R$", attrs={'data-money': True, 'inputmode': 'numeric', 'class': 'money', 'placeholder': '0,00', 'autocomplete': 'off'}) }}
+      {{ field(form.loan_date) }}
+      {{ field(form.due_date, hint="Deixe em branco se não houver data combinada.") }}
+      <div></div>
+      {{ field(form.debt_notes, cls="full", attrs={'rows': 2, 'placeholder': 'Condições combinadas, forma de pagamento…'}) }}
+      {% endif %}
+
+      <div class="form-actions full">
+        <a href="{{ url_for('debtors.detail', debtor_id=debtor.id) if mode == 'edit' else url_for('debtors.index') }}" class="btn btn-ghost">Cancelar</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> {{ 'Cadastrar' if mode == 'create' else 'Salvar alterações' }}</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import initials, status_badge %}
+{% block title %}{{ debtor.full_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="{{ url_for('debtors.index') }}"><i class="bi bi-arrow-left"></i> Pessoas que me devem</a></div>
+    <h1>{{ debtor.full_name }}</h1>
+    <p class="sub">{{ debtor.phone | telefone }}{% if debtor.cpf %} · CPF {{ debtor.cpf | cpf }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a href="{{ url_for('reports.debtor_statement', debtor_id=debtor.id) }}" class="btn"><i class="bi bi-file-earmark-pdf"></i> <span class="hide-sm">Extrato</span> PDF</a>
+    <div class="dropdown" data-dropdown>
+      <button type="button" class="btn" data-dropdown-trigger aria-label="Mais ações"><i class="bi bi-three-dots"></i></button>
+      <div class="dropdown-menu">
+        <a href="{{ url_for('debtors.edit', debtor_id=debtor.id) }}"><i class="bi bi-pencil"></i> Editar dados</a>
+        <hr>
+        <form method="post" action="{{ url_for('debtors.delete', debtor_id=debtor.id) }}"
+              data-confirm="Excluir {{ debtor.full_name }} e todo o histórico de dívidas e pagamentos? Esta ação não pode ser desfeita."
+              data-confirm-title="Excluir cadastro" data-confirm-ok="Excluir definitivamente">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit"><i class="bi bi-trash3"></i> Excluir cadastro</button>
+        </form>
+      </div>
+    </div>
+    <a href="{{ url_for('debtors.new_debt', debtor_id=debtor.id) }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Novo empréstimo</a>
+  </div>
+</div>
+
+<div class="grid detail-grid">
+  <div>
+    {% for debt in debtor.debts %}
+    {% set late = debt.status == 'aberta' and debt.due_date and debt.due_date < today %}
+    <article class="card debt-card" id="divida-{{ debt.id }}">
+      <div class="debt-top">
+        <div>
+          <h3>{{ debt.description or 'Empréstimo' }}</h3>
+          <p class="small muted">
+            Emprestado em {{ debt.loan_date | data }}
+            {% if debt.due_date %} · Previsto para {{ debt.due_date | data }}{% endif %}
+            {% if debt.status == 'quitada' and debt.settled_on %} · Quitada em {{ debt.settled_on | data }}{% endif %}
+          </p>
+        </div>
+        <div>{{ status_badge(debt.status, debt.due_date, today) }}</div>
+      </div>
+      <div class="debt-figs">
+        <div><span>Valor original</span><strong>{{ debt.amount | brl }}</strong></div>
+        <div><span>Total pago</span><strong>{{ debt.total_paid | brl }}</strong></div>
+        <div class="big"><span>{{ 'Pago a mais' if debt.overpaid > 0 else 'Saldo devedor' }}</span><strong>{{ (debt.overpaid if debt.overpaid > 0 else debt.pending) | brl }}</strong></div>
+      </div>
+      <div class="debt-progress">
+        <div class="progress"><span data-pct="{{ debt.progress }}"></span></div>
+        <span class="num">{{ debt.progress }}%</span>
+      </div>
+      {% if debt.notes %}<p class="small muted debt-notes">{{ debt.notes }}</p>{% endif %}
+      <div class="debt-actions">
+        {% if debt.status == 'aberta' %}
+        <a href="{{ url_for('debtors.new_payment', debt_id=debt.id) }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle"></i> Registrar pagamento</a>
+        <a href="{{ url_for('debtors.new_payment', debt_id=debt.id, total=1) }}" class="btn btn-sm"><i class="bi bi-check2-all"></i> Quitar total</a>
+        {% endif %}
+        <a href="{{ url_for('debtors.edit_debt', debt_id=debt.id) }}" class="btn btn-ghost btn-sm"><i class="bi bi-pencil"></i> Editar</a>
+        <form method="post" action="{{ url_for('debtors.delete_debt', debt_id=debt.id) }}"
+              data-confirm="Excluir este empréstimo de {{ debt.amount | brl }} e todos os seus pagamentos?"
+              data-confirm-title="Excluir empréstimo" data-confirm-ok="Excluir">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm"><i class="bi bi-trash3"></i> Excluir</button>
+        </form>
+      </div>
+
+      <details class="history" {{ 'open' if debt.payments and loop.first }}>
+        <summary><i class="bi bi-clock-history"></i> Histórico ({{ debt.payments | length }} pagamento{{ 's' if debt.payments | length != 1 }}) <i class="bi bi-chevron-down chev"></i></summary>
+        <ul class="timeline">
+          {% for p in debt.payments %}
+          <li>
+            <span class="dot"></span>
+            <div><strong class="num">{{ p.paid_on | data }}</strong>{% if p.notes %} <span class="muted small">· {{ p.notes }}</span>{% endif %}</div>
+            <span class="num nowrap">+ {{ p.amount | brl }}</span>
+            <div class="row-actions">
+              <a href="{{ url_for('debtors.edit_payment', payment_id=p.id) }}" class="icon-btn" aria-label="Editar pagamento"><i class="bi bi-pencil"></i></a>
+              <form method="post" action="{{ url_for('debtors.delete_payment', payment_id=p.id) }}"
+                    data-confirm="Excluir o pagamento de {{ p.amount | brl }} do dia {{ p.paid_on | data }}? O saldo será recalculado."
+                    data-confirm-title="Excluir pagamento" data-confirm-ok="Excluir">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="icon-btn" aria-label="Excluir pagamento"><i class="bi bi-trash3"></i></button>
+              </form>
+            </div>
+          </li>
+          {% endfor %}
+          <li>
+            <span class="dot loan"></span>
+            <div><strong class="num">{{ debt.loan_date | data }}</strong> <span class="muted small">· Empréstimo</span></div>
+            <span class="num nowrap muted">{{ debt.amount | brl }}</span>
+            <div></div>
+          </li>
+        </ul>
+      </details>
+    </article>
+    {% else %}
+    <section class="card"><div class="empty"><i class="bi bi-wallet2"></i>Nenhum empréstimo registrado para esta pessoa.<br>
+      <a href="{{ url_for('debtors.new_debt', debtor_id=debtor.id) }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Registrar empréstimo</a></div></section>
+    {% endfor %}
+  </div>
+
+  <aside class="grid">
+    <section class="card kpi hero summary-box reveal">
+      <span class="kpi-label">Saldo devedor total</span>
+      <div class="big num">{{ debtor.total_pending | brl }}</div>
+      <div class="progress"><span data-pct="{{ ((debtor.total_paid / debtor.total_lent * 100) if debtor.total_lent else 0) | int }}"></span></div>
+      <p class="kpi-foot">{{ debtor.total_paid | brl }} recebido de {{ debtor.total_lent | brl }}</p>
+      <div class="mt">{{ status_badge(debtor.status) }}</div>
+    </section>
+    <section class="card reveal">
+      <div class="card-head"><h2>Informações</h2><a href="{{ url_for('debtors.edit', debtor_id=debtor.id) }}" class="btn btn-ghost btn-sm"><i class="bi bi-pencil"></i> Editar</a></div>
+      <div class="card-body info-list">
+        <div><span>Nome completo</span><p>{{ debtor.full_name }}</p></div>
+        <div><span>Telefone</span><p>{{ debtor.phone | telefone }}</p></div>
+        <div><span>CPF</span><p>{{ (debtor.cpf | cpf) if debtor.cpf else '—' }}</p></div>
+        <div><span>Descrição</span><p>{{ debtor.description or '—' }}</p></div>
+        <div><span>Observações</span><p>{{ debtor.notes or '—' }}</p></div>
+        <div><span>Cadastrado em</span><p>{{ debtor.created_at | data }}</p></div>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}

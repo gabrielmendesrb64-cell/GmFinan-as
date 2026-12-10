@@ -1,0 +1,13 @@
+{% extends "auth/_layout.html" %}
+{% from "partials/macros.html" import field %}
+{% block title %}Recuperar senha{% endblock %}
+{% block card %}
+<h2>Recuperar senha</h2>
+<p class="sub">Informe seu e-mail. Enviaremos um link seguro para você criar uma nova senha.</p>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ field(form.email, attrs={'autocomplete': 'email', 'autofocus': True, 'placeholder': 'voce@email.com'}) }}
+  <button type="submit" class="btn btn-primary btn-lg btn-block">Enviar link <i class="bi bi-send"></i></button>
+</form>
+<p class="auth-foot"><a class="link" href="{{ url_for('auth.login') }}"><i class="bi bi-arrow-left"></i> Voltar para o login</a></p>
+{% endblock %}

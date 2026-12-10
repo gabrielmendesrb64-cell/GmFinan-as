@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+{% from "partials/macros.html" import initials %}
+{% block title %}Usuários{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Administração</div>
+    <h1>Usuários do sistema</h1>
+    <p class="sub">Gerencie o acesso das contas. Por privacidade, os dados financeiros de cada usuário são visíveis apenas para ele.</p>
+  </div>
+</div>
+<section class="card reveal">
+  <div class="table-wrap">
+    <table class="table stack">
+      <thead><tr><th>Usuário</th><th>Perfil</th><th>Criado em</th><th>Último acesso</th><th>Situação</th><th class="right">Ação</th></tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td><div class="person"><div class="avatar">{{ initials(u.name) }}</div><div><strong>{{ u.name }}</strong><small>{{ u.email }}</small></div></div></td>
+          <td data-label="Perfil">{% if u.is_admin %}<span class="badge badge-admin">Admin</span>{% else %}<span class="badge">Usuário</span>{% endif %}</td>
+          <td data-label="Criado em" class="muted">{{ u.created_at | data }}</td>
+          <td data-label="Último acesso" class="muted">{{ u.last_login_at | data }}</td>
+          <td data-label="Situação">{% if u.is_active_account %}<span class="badge badge-open">Ativa</span>{% else %}<span class="badge badge-none">Desativada</span>{% endif %}</td>
+          <td class="right">
+            {% if u.id != current_user.id %}
+            <form method="post" action="{{ url_for('admin.toggle_active', user_id=u.id) }}"
+                  data-confirm="{{ 'Desativar' if u.is_active_account else 'Reativar' }} a conta de {{ u.email }}?"
+                  data-confirm-title="{{ 'Desativar conta' if u.is_active_account else 'Reativar conta' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm {{ 'btn-danger' if u.is_active_account }}">{{ 'Desativar' if u.is_active_account else 'Reativar' }}</button>
+            </form>
+            {% else %}<span class="xs muted">Você</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

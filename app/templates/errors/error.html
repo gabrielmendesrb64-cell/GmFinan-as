@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<div class="error-page">
+  <div>
+    <div class="brand brand-center">
+      <div class="brand-mark">GM</div>
+      <div class="brand-name">GM <span>FINANÇAS</span></div>
+    </div>
+    <div class="code">{{ code }}</div>
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary"><i class="bi bi-house"></i> Voltar ao início</a>
+  </div>
+</div>
+{% endblock %}

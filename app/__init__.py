@@ -250,3 +250,20 @@ def _register_cli(app):
         db.session.execute(db.text("SELECT 1"))
         url = db.engine.url
         click.echo(f"Conexão OK: {url.get_backend_name()} em {url.host or 'arquivo local'} / {url.database}")
+
+    @app.cli.command("verify-db-schema")
+    def verify_db_schema():
+        """Confere se as tabelas essenciais existem antes de iniciar o servidor."""
+        from sqlalchemy import inspect
+
+        required_tables = {"users", "debtors", "debts", "payments", "login_attempts"}
+        inspector = inspect(db.engine)
+        existing_tables = set(inspector.get_table_names())
+        missing_tables = sorted(required_tables - existing_tables)
+        if missing_tables:
+            raise click.ClickException(
+                "Estrutura incompleta no banco. Tabelas ausentes: "
+                + ", ".join(missing_tables)
+                + ". A inicialização foi interrompida; verifique as migrações do Alembic."
+            )
+        click.echo("Estrutura do banco OK: todas as tabelas essenciais existem.")

@@ -148,7 +148,8 @@ def run_migrations(engine, log):
     if current is None and existing & app_tables:
         # Tabelas criadas fora das migrations (ex.: manualmente ou por create_all).
         # Cria só o que falta e registra a versão atual, sem tocar nos dados.
-        log("Banco sem controle de versão, mas com tabelas existentes: completando e registrando a versão.")
+        log("Banco sem controle de versão, mas com tabelas existentes: conferindo compatibilidade.")
+        quarantine_incompatible_tables(engine, log)
         create_missing_tables(engine, log)
         command.stamp(config, "head")
         log(f"Versão do banco registrada como {head}.")
@@ -161,6 +162,43 @@ def run_migrations(engine, log):
     log(f"Aplicando migrations: {current or 'banco vazio'} -> {head} ...")
     command.upgrade(config, "head")
     log("Migrations aplicadas com sucesso.")
+
+
+def _incompatible_tables(engine):
+    """Tabelas existentes (do sistema) que não têm todas as colunas esperadas."""
+    insp = inspect(engine)
+    existing = set(insp.get_table_names())
+    bad = {}
+    for table in _model_tables():
+        if table.name in existing:
+            cols = {c["name"] for c in insp.get_columns(table.name)}
+            missing = [c.name for c in table.columns if c.name not in cols]
+            if missing:
+                bad[table.name] = missing
+    return bad
+
+
+def quarantine_incompatible_tables(engine, log):
+    """Tabelas antigas com estrutura diferente NÃO são apagadas: vão (com todos os dados,
+    índices e relações) para um schema de backup chamado gmf_backup_AAAAMMDDHHMMSS.
+    Depois o sistema cria as tabelas corretas do zero."""
+    bad = _incompatible_tables(engine)
+    if not bad:
+        return
+    if engine.dialect.name != "postgresql":
+        raise DatabaseSetupError("Tabelas existentes com estrutura incompatível: "
+                                 + "; ".join(f"{t} sem {', '.join(c)}" for t, c in bad.items()))
+    existing = set(inspect(engine).get_table_names())
+    schema = "gmf_backup_" + time.strftime("%Y%m%d%H%M%S")
+    log("ATENÇÃO: tabelas antigas incompatíveis encontradas: "
+        + "; ".join(f"{t} (faltam {', '.join(c)})" for t, c in bad.items()))
+    with engine.begin() as conn:
+        conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+        for table in _model_tables():
+            if table.name in existing:
+                conn.execute(text(f'ALTER TABLE public."{table.name}" SET SCHEMA "{schema}"'))
+    log(f"As tabelas antigas foram movidas, com todos os dados, para o schema '{schema}' (nada foi apagado). "
+        "Novas tabelas corretas serão criadas.")
 
 
 def create_missing_tables(engine, log):

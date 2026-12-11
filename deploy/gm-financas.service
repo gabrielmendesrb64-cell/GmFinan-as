@@ -11,8 +11,7 @@ WorkingDirectory=/opt/gm-financas
 EnvironmentFile=/opt/gm-financas/.env
 Environment=PATH=/opt/gm-financas/.venv/bin:/usr/bin
 Environment=PORT=8000
-ExecStartPre=/opt/gm-financas/.venv/bin/flask db upgrade
-ExecStartPre=/opt/gm-financas/.venv/bin/flask ensure-admin
+ExecStartPre=/opt/gm-financas/.venv/bin/flask prepare-db
 ExecStart=/opt/gm-financas/.venv/bin/gunicorn wsgi:app -c gunicorn.conf.py --bind 127.0.0.1:8000
 Restart=always
 RestartSec=5

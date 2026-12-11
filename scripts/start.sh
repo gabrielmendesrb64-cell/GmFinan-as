@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Inicia o GM FINANÇAS em produção: aplica as migrations e sobe o servidor.
+# Inicia o GM FINANÇAS em produção.
+# O banco (tabelas, índices, migrations e conta do administrador) é preparado
+# automaticamente pelo gunicorn.conf.py (on_starting) antes do site abrir.
 set -e
 cd "$(dirname "$0")/.."
-export FLASK_APP="wsgi:app"
-echo ">> Aplicando migrations do banco de dados..."
-flask db upgrade
-echo ">> Validando estrutura do banco..."
-flask verify-db-schema
-echo ">> Conferindo conta do administrador..."
-flask ensure-admin
-echo ">> Iniciando servidor..."
 exec gunicorn wsgi:app -c gunicorn.conf.py

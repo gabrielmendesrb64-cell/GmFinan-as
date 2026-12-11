@@ -498,6 +498,7 @@ São 29 testes cobrindo: cadastro e login, bloqueio por tentativas, recuperaçã
 
 | Mensagem / sintoma | Solução |
 |---|---|
+| Log: `password authentication failed for user "postgres"` (tela "Banco de dados indisponível") | A senha dentro da `DATABASE_URL` está errada. Veja a seção **Supabase passo a passo** abaixo |
 | `DATABASE_URL não foi definida` | Crie o `.env` (seção 5) ou cadastre a variável na hospedagem |
 | `SECRET_KEY ausente ou curta demais` | Gere uma chave com o comando da seção 5 (64 caracteres) |
 | `flask: command not found` | Ative o ambiente virtual (`.venv`) |
@@ -507,3 +508,31 @@ São 29 testes cobrindo: cadastro e login, bloqueio por tentativas, recuperaçã
 | "Sua sessão expirou ou o formulário é inválido" | A página ficou aberta muito tempo; recarregue e envie de novo |
 | Login bloqueado | Aguarde 15 minutos (ou ajuste `LOGIN_LOCK_MINUTES`) |
 | Render demora a abrir | Plano gratuito "acorda" em ~1 minuto; os dados continuam salvos |
+
+### Supabase passo a passo (corrige "password authentication failed")
+
+1. No Supabase, abra o projeto → **Project Settings → Database → Reset database password**. Crie uma senha **só com letras e números** (ex.: `GmFinancas2026abc`) e anote.
+2. Clique em **Connect** (topo da página) → aba **Connection string** → escolha **Session pooler** (o Render não consegue usar a "Direct connection").
+3. Copie a URL. Ela tem este formato (repare no usuário `postgres.` + o código do projeto):
+   ```
+   postgresql://postgres.abcdefghijklmno:[YOUR-PASSWORD]@aws-0-us-west-2.pooler.supabase.com:5432/postgres
+   ```
+4. Troque `[YOUR-PASSWORD]` pela senha do passo 1, **apagando também os colchetes**:
+   ```
+   postgresql://postgres.abcdefghijklmno:GmFinancas2026abc@aws-0-us-west-2.pooler.supabase.com:5432/postgres
+   ```
+5. No Render → seu serviço → **Environment** → edite `DATABASE_URL`, cole a URL e salve. O Render reinicia sozinho; no log deve aparecer `Conta do administrador ... criada`.
+
+> Se a sua senha tiver símbolos (`@ # / ? % :`), eles quebram a URL. Troque por uma senha só com letras e números.
+
+### Banco preparado automaticamente (nunca mais criar tabelas à mão)
+
+Toda vez que o site inicia (Render, Railway, Fly, VPS), o sistema roda `flask prepare-db` sozinho:
+
+1. espera o banco responder e explica no log erros de senha/endereço;
+2. aplica as migrations pendentes (com um "cadeado" para dois servidores não migrarem juntos);
+3. cria tabelas e índices que estiverem faltando, sem apagar nada;
+4. confere tabelas e colunas; se algo estiver errado, **o site não sobe** e o log do Render mostra `O SITE NÃO FOI INICIADO` com a causa;
+5. cria sua conta (`ADMIN_EMAIL`/`ADMIN_PASSWORD`) se ainda não existir.
+
+Pode rodar quantas vezes quiser: é idempotente e nunca apaga dados. Para rodar manualmente: `flask prepare-db`. Após mudar os modelos no futuro: `flask db migrate -m "descrição"` e publique; a migration é aplicada sozinha.

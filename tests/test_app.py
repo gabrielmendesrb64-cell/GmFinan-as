@@ -422,3 +422,50 @@ def test_ensure_admin_created_once(app, client, monkeypatch, helpers):
 def test_remember_me_default(client, helpers):
     html = client.get("/login").get_data(as_text=True)
     assert 'id="remember"' in html and "checked" in html.split('id="remember"')[0][-200:] + html.split('id="remember"')[1][:50]
+
+
+def test_db_down_shows_friendly_page(app, client, helpers, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    import app.auth as auth_mod
+
+    def boom(email):
+        raise OperationalError("SELECT 1", {}, Exception('FATAL:  password authentication failed for user "postgres"'))
+
+    monkeypatch.setattr(auth_mod, "is_login_blocked", boom)
+    app.debug = True  # mesmo com debug ligado não deve aparecer "Internal Server Error" cru
+    r = client.post("/login", data={"email": "a@example.com", "password": "senha1234"})
+    assert r.status_code == 503 and "Banco de dados indisponível" in r.get_data(as_text=True)
+
+
+def test_auto_production_on_hosting(monkeypatch):
+    from app import _detect_env
+
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("RENDER", "true")
+    assert _detect_env() == "production"
+    monkeypatch.delenv("RENDER")
+    assert _detect_env() == "development"
+
+
+def test_favicon(client):
+    assert client.get("/favicon.ico").status_code == 301
+
+
+def test_prepare_database_idempotent_and_repairs(app):
+    from app.db_setup import prepare_database
+
+    logs = []
+    db.session.remove()
+    db.drop_all()
+    db.session.execute(db.text("DROP TABLE IF EXISTS alembic_version"))
+    db.session.commit()
+    prepare_database(app, logs.append)          # banco vazio -> cria tudo
+    db.session.add(User(name="X", email="x@example.com", password_hash="h"))
+    db.session.commit()
+    db.session.execute(db.text("DROP TABLE login_attempts"))
+    db.session.commit()
+    prepare_database(app, logs.append)          # repara tabela faltante
+    prepare_database(app, logs.append)          # idempotente
+    assert any("login_attempts" in m for m in logs)
+    assert db.session.scalar(db.select(db.func.count(User.id))) == 1  # dados preservados

@@ -19,6 +19,12 @@ def healthz():
         return {"status": "erro"}, 503
 
 
+@bp.route("/favicon.ico")
+def favicon():
+    from flask import redirect, url_for
+    return redirect(url_for("static", filename="img/favicon.svg"), code=301)
+
+
 @bp.route("/")
 @login_required
 def dashboard():

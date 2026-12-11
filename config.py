@@ -29,7 +29,9 @@ def normalize_database_url(url):
     """
     if not url:
         return url
-    url = url.strip()
+    # Uma URL nunca tem espaços: se alguém colar texto junto por engano
+    # (ex.: "...postgres  minha anotação"), usamos só a URL.
+    url = url.strip().split()[0] if url.strip() else ""
     if url.startswith("postgres://"):
         url = "postgresql+psycopg://" + url[len("postgres://"):]
     elif url.startswith("postgresql://"):

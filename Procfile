@@ -1,2 +1,2 @@
-release: flask db upgrade && flask ensure-admin
+release: flask prepare-db
 web: gunicorn wsgi:app -c gunicorn.conf.py

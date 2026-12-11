@@ -12,6 +12,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import CONFIGS
 
+from .db_setup import db_error_hint as _db_error_hint  # noqa: F401 (usado também pelo gunicorn)
 from .extensions import csrf, db, login_manager, migrate
 from .utils import format_brl, format_cpf, format_date, format_phone
 
@@ -49,8 +50,18 @@ def _setup_logging(app):
     app.logger.propagate = False
 
 
+HOSTING_MARKERS = ("RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME", "DYNO", "K_SERVICE")
+
+
+def _detect_env():
+    """Sem APP_ENV definido: em hospedagens conhecidas assume produção (seguro)."""
+    if any(os.environ.get(m) for m in HOSTING_MARKERS):
+        return "production"
+    return "development"
+
+
 def create_app(env_name=None):
-    env_name = (env_name or os.environ.get("APP_ENV") or "development").lower()
+    env_name = (env_name or os.environ.get("APP_ENV") or _detect_env()).lower()
     app = Flask(__name__)
     app.config.from_object(CONFIGS.get(env_name, CONFIGS["development"]))
     app.config["ENV_NAME"] = env_name
@@ -63,6 +74,12 @@ def create_app(env_name=None):
     layers = app.config["PROXY_FIX_LAYERS"]
     if layers > 0:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=layers, x_proto=layers, x_host=layers, x_port=layers)
+
+    uri = app.config.get("SQLALCHEMY_DATABASE_URI") or ""
+    if uri.startswith("postgresql") and ":6543/" in uri:
+        opts = dict(app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
+        opts["connect_args"] = {**opts.get("connect_args", {}), "prepare_threshold": None}
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = opts
 
     db.init_app(app)
     migrate.init_app(app, db, compare_type=True, render_as_batch=True)
@@ -166,14 +183,31 @@ def _register_errors(app):
     def unhandled(e):
         from werkzeug.exceptions import HTTPException
 
+        from sqlalchemy.exc import InterfaceError, OperationalError, ProgrammingError
+
         if isinstance(e, HTTPException):
             return e
-        db.session.rollback()
+        try:
+            db.session.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        if isinstance(e, (OperationalError, InterfaceError)):
+            hint = _db_error_hint(str(e))
+            app.logger.error("Sem conexão com o banco de dados. %s", hint)
+            return render_error(503, "Banco de dados indisponível",
+                                "Não foi possível conectar ao banco de dados agora. "
+                                "Se você é o administrador, veja o log da hospedagem para a causa.")
+        if isinstance(e, ProgrammingError) and "does not exist" in str(e).lower():
+            app.logger.error(
+                "CAUSA: falta uma tabela/coluna no banco (%s). Reinicie o serviço na hospedagem: "
+                "a preparação automática recria o que faltar sem apagar dados.",
+                str(getattr(e, "orig", e)).splitlines()[0][:200],
+            )
+            return render_error(503, "Sistema em manutenção",
+                                "O banco de dados está sendo preparado. Tente novamente em alguns minutos.")
         # Registra o erro completo no log do servidor, mas mostra ao usuário
         # apenas uma mensagem genérica (sem detalhes internos).
         app.logger.exception("Erro não tratado em %s %s", request.method, request.path)
-        if app.debug:
-            raise e
         return render_error(500, "Erro interno", "Algo deu errado. Nenhum dado foi perdido; tente novamente.")
 
 
@@ -207,28 +241,24 @@ def _register_cli(app):
 
     @app.cli.command("ensure-admin")
     def ensure_admin():
-        """Cria a conta do dono a partir de ADMIN_EMAIL/ADMIN_PASSWORD — só na primeira vez.
+        """Cria a conta do dono a partir de ADMIN_EMAIL/ADMIN_PASSWORD — só na primeira vez."""
+        from .db_setup import ensure_admin_account
 
-        Se a conta já existir, NÃO mexe em nada (a senha trocada pelo site continua valendo).
+        ensure_admin_account(click.echo)
+
+    @app.cli.command("prepare-db")
+    def prepare_db():
+        """Prepara o banco: migrations + tabelas/índices faltantes + verificação + admin.
+
+        Seguro para rodar quantas vezes quiser: nunca apaga dados.
         """
-        import re
+        from .db_setup import DatabaseSetupError, prepare_database
 
-        email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
-        password = os.environ.get("ADMIN_PASSWORD") or ""
-        name = (os.environ.get("ADMIN_NAME") or "Administrador").strip()
-        if not email or not password:
-            click.echo("ADMIN_EMAIL/ADMIN_PASSWORD não definidos: nenhuma conta criada automaticamente.")
-            return
-        if db.session.scalar(db.select(User.id).where(User.email == email)):
-            click.echo(f"Conta {email} já existe — mantida sem alterações.")
-            return
-        if len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
-            raise click.ClickException("ADMIN_PASSWORD fraca: use 8+ caracteres com letras e números.")
-        user = User(name=name, email=email, is_admin=True)
-        user.set_password(password)
-        db.session.add(user)
-        db.session.commit()
-        click.echo(f"Conta do administrador {email} criada. Ela fica salva no banco permanentemente.")
+        try:
+            prepare_database(app, click.echo)
+        except DatabaseSetupError as exc:
+            raise click.ClickException(str(exc)) from None
+        click.echo("Banco pronto.")
 
     @app.cli.command("reset-password")
     @click.option("--email", prompt="E-mail do usuário")
@@ -250,20 +280,3 @@ def _register_cli(app):
         db.session.execute(db.text("SELECT 1"))
         url = db.engine.url
         click.echo(f"Conexão OK: {url.get_backend_name()} em {url.host or 'arquivo local'} / {url.database}")
-
-    @app.cli.command("verify-db-schema")
-    def verify_db_schema():
-        """Confere se as tabelas essenciais existem antes de iniciar o servidor."""
-        from sqlalchemy import inspect
-
-        required_tables = {"users", "debtors", "debts", "payments", "login_attempts"}
-        inspector = inspect(db.engine)
-        existing_tables = set(inspector.get_table_names())
-        missing_tables = sorted(required_tables - existing_tables)
-        if missing_tables:
-            raise click.ClickException(
-                "Estrutura incompleta no banco. Tabelas ausentes: "
-                + ", ".join(missing_tables)
-                + ". A inicialização foi interrompida; verifique as migrações do Alembic."
-            )
-        click.echo("Estrutura do banco OK: todas as tabelas essenciais existem.")

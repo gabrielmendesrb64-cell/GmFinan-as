@@ -10,6 +10,7 @@ Sistema pessoal para controlar dívidas a receber e seus próprios gastos (cart�
 1. Abra seu repositório no GitHub → **Add file → Upload files**.
 2. Arraste **o conteúdo** desta pasta (inclusive `.gitignore`, `render.yaml`, `requirements.txt`, `templates/`, `static/`, `tests/`). Se já existir uma pasta `__pycache__`, apague-a.
 3. Clique em **Commit changes**.
+> Se o repositório já tinha arquivos de outro projeto, não precisa apagar nada: ao subir estes arquivos por cima, `gunicorn.conf.py`, `Procfile` e `wsgi.py` são substituídos pelos corretos. Só confirme que **não existe uma pasta chamada `app`** no repositório.
 > Nunca coloque senhas ou a URL do banco em arquivos do GitHub. Elas vão só no painel do Render (passo 3).
 
 ### 2) Criar o banco no Supabase

@@ -24,6 +24,11 @@
             data-action="{{ url_for('payment_create', did=d.id) }}" data-name="{{ d.name }}"
             data-remaining="{{ d.remaining_cents|brl_input }}" data-remaining-label="{{ d.remaining_cents|brl }}">{{ icon('banknote', 20) }} Registrar Pagamento</button>
     {% endif %}
+    {% if d.remaining_cents > 0 %}
+    {% set wa = whatsapp_link(d) %}
+    {% if wa %}<a class="btn btn-outline" href="{{ wa }}" target="_blank" rel="noopener noreferrer">{{ icon('message', 17) }} Cobrar no WhatsApp</a>{% endif %}
+    <button type="button" class="btn btn-outline" data-copy="Olá, {{ d.name.split()[0] }}! Passando para lembrar do saldo de {{ d.remaining_cents|brl }} com vencimento em {{ d.due_date|date_br }}. Qualquer dúvida estou à disposição. Obrigado!">{{ icon('copy', 17) }} Copiar lembrete</button>
+    {% endif %}
     <button type="button" class="btn btn-outline" data-open="modal-debtor" data-mode="edit"
             data-action="{{ url_for('debtor_edit', did=d.id) }}"
             data-name="{{ d.name }}" data-contact="{{ d.contact or '' }}" data-total="{{ d.total_cents|brl_input }}"
@@ -32,7 +37,7 @@
     <button type="button" class="btn btn-ghost btn-danger-text" data-open="modal-confirm"
             data-action="{{ url_for('debtor_delete', did=d.id) }}"
             data-title="Excluir {{ d.name }}?"
-            data-text="O cadastro e todos os {{ d.pay_count }} pagamento(s) registrados serão apagados e os totais do painel serão atualizados. Um backup é salvo automaticamente antes da exclusão."
+            data-text="O cadastro e todos os {{ d.pay_count }} pagamento(s) registrados serão apagados e os totais do painel serão atualizados. {{ 'Os dados ficam guardados no registro de alterações.' if pg else 'Um backup é salvo automaticamente antes da exclusão.' }}"
             data-label="Excluir devedor">{{ icon('trash', 17) }} Excluir</button>
   </div>
 </section>

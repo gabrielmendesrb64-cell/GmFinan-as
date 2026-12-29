@@ -34,6 +34,55 @@
   </div>
 </div>
 
+
+{# ===== Registrar / editar gasto ===== #}
+<div class="modal" id="modal-expense" role="dialog" aria-modal="true" aria-labelledby="modal-expense-title" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel">
+    <header class="modal-head">
+      <div class="modal-icon">{{ icon('card', 22) }}</div>
+      <div>
+        <h2 id="modal-expense-title" data-title>Novo gasto</h2>
+        <p data-subtitle>Registre o que você gastou no cartão ou em outras formas de pagamento.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar">{{ icon('x', 20) }}</button>
+    </header>
+    <form class="form" method="post" action="{{ url_for('expense_create') }}" data-ajax novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-body">
+        <p class="form-alert" hidden></p>
+        <div class="form-grid">
+          {{ field('exp-desc', 'description', 'Com o que você gastou?', required=True, placeholder='Ex.: Supermercado, Uber, Netflix', maxlength=120, span=2) }}
+          {{ field('exp-amount', 'amount', 'Valor', required=True, money=True) }}
+          {{ field('exp-date', 'spent_date', 'Data do gasto', type='date', required=True) }}
+          <div class="field span-2" data-field="method">
+            <label>Forma de pagamento<span class="req" aria-hidden="true">*</span></label>
+            <div class="segmented segmented-3" role="radiogroup">
+              {% for m in EXPENSE_METHODS %}
+              <label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}><span>{{ m }}</span></label>
+              {% endfor %}
+            </div>
+            <p class="field-error" hidden></p>
+          </div>
+          <div class="field" data-field="category">
+            <label for="exp-cat">Categoria<span class="req" aria-hidden="true">*</span></label>
+            <select class="input" id="exp-cat" name="category">
+              {% for c in EXPENSE_CATEGORIES %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+            </select>
+            <p class="field-error" hidden></p>
+          </div>
+          <div data-card-field>{{ field('exp-card', 'card', 'Qual cartão?', placeholder='Ex.: Nubank, Itaú', maxlength=40) }}</div>
+          {{ textarea('exp-notes', 'notes', 'Observação', rows=2, maxlength=1000, placeholder='Ex.: Parcela 3 de 10') }}
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-gold" data-submit><span data-submit-label>Salvar gasto</span></button>
+      </footer>
+    </form>
+  </div>
+</div>
+
 {# ===== Registrar / editar pagamento ===== #}
 <div class="modal" id="modal-payment" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title" hidden>
   <div class="modal-backdrop" data-close></div>

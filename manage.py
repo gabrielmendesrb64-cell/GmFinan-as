@@ -4,20 +4,23 @@
 Uso:
   python manage.py criar-admin        Cria o único usuário administrador
   python manage.py redefinir-senha    Define uma nova senha para o administrador
-  python manage.py backup             Cria um backup do banco agora
+  python manage.py backup             Cria um backup agora (SQLite: arquivo .db; PostgreSQL: arquivo .json)
   python manage.py dados-demo         Carrega dados fictícios para conhecer o sistema
+  python manage.py verificar-banco    Testa a conexão e as consultas no banco configurado (não deixa dados)
+
+Com DATABASE_URL definida os comandos usam o PostgreSQL (Supabase); sem ela, o arquivo SQLite local.
 """
 import getpass
+import json
 import re
 import sys
 from datetime import date, timedelta
 
 from werkzeug.security import generate_password_hash
 
-from app import (MIN_PASSWORD, connect, create_app, iso_now, make_backup, today,
-                 validate_new_password)
-
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+from app import (EMAIL_RE, MIN_PASSWORD, all_debtors, create_app, get_debtor, is_pg, iso_now,
+                 make_backup, monthly_series, norm_expr, now_local, open_db, query_payments,
+                 summarize, today, validate_new_password)
 
 
 def ask_password():
@@ -32,7 +35,7 @@ def ask_password():
 
 
 def cmd_create_admin(app):
-    con = connect(app.config["DATABASE"])
+    con = open_db(app.config)
     try:
         if con.execute("SELECT COUNT(*) FROM users").fetchone()[0]:
             print("Já existe um administrador. O sistema aceita apenas um usuário.\n"
@@ -52,7 +55,7 @@ def cmd_create_admin(app):
 
 
 def cmd_reset_password(app):
-    con = connect(app.config["DATABASE"])
+    con = open_db(app.config)
     try:
         row = con.execute("SELECT id, email FROM users ORDER BY id LIMIT 1").fetchone()
         if not row:
@@ -71,8 +74,79 @@ def cmd_reset_password(app):
 def cmd_backup(app):
     with app.app_context():
         path = make_backup("manual")
+        if path is None:                               # PostgreSQL: exporta JSON
+            con = open_db(app.config)
+            try:
+                data = {"sistema": "GM Finanças", "formato": 1, "exportado_em": iso_now()}
+                for table in ("debtors", "payments", "audit_log"):
+                    data[table] = [dict(r) for r in con.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()]
+            finally:
+                con.close()
+            path = f"gm-financas-backup-{now_local():%Y%m%d-%H%M}.json"
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, ensure_ascii=False, indent=1, default=str)
     print("Backup criado:", path)
     return 0
+
+
+def cmd_verify(app):
+    """Exercita as consultas reais do sistema dentro de uma transação que é desfeita no fim."""
+    con = open_db(app.config)
+    fails = []
+
+    def check(name, ok, detail=""):
+        print(("  OK    " if ok else "  FALHA ") + name + (f"  -> {detail}" if detail and not ok else ""))
+        if not ok:
+            fails.append(name)
+
+    try:
+        print("Banco:", "PostgreSQL" if is_pg(con) else "SQLite")
+        tables = ("users", "debtors", "payments", "audit_log", "password_resets")
+        for t in tables:
+            con.execute(f"SELECT COUNT(*) AS n FROM {t}").fetchone()
+        check("tabelas existem: " + ", ".join(tables), True)
+        con.execute("BEGIN")
+        try:
+            ts, t = iso_now(), today()
+            did = con.execute(
+                "INSERT INTO debtors(name,contact,total_cents,created_date,due_date,description,notes,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?)",
+                ("José Verificação", None, 1000000, t.isoformat(), t.isoformat(), None, None, ts, ts)).lastrowid
+            for cents in (200000, 100000):
+                con.execute("INSERT INTO payments(debtor_id,amount_cents,paid_date,method,notes,created_at,updated_at)"
+                            " VALUES(?,?,?,?,?,?,?)", (did, cents, t.isoformat(), "PIX", None, ts, ts))
+            d = get_debtor(con, did)
+            check("saldo: R$ 10.000 - R$ 3.000 = R$ 7.000",
+                  (d["paid_cents"], d["remaining_cents"], d["status"]) == (300000, 700000, "parcial"), str(d))
+            check("tipos numéricos são inteiros", all(isinstance(d[k], int) for k in ("total_cents", "paid_cents")))
+            rows, n, total = query_payments(con, q="jose")
+            check("busca sem acento/maiúsculas ('jose' acha 'José')", n == 2 and total == 300000, f"n={n} total={total}")
+            check("saldo após cada pagamento (8.000 e 7.000)",
+                  sorted(r["balance_after_cents"] for r in rows) == [700000, 800000],
+                  str([r["balance_after_cents"] for r in rows]))
+            m = monthly_series(con, t.replace(day=1), t)
+            check("recebido no mês", m[-1]["cents"] >= 300000 and isinstance(m[-1]["cents"], int), str(m[-1]))
+            check("lista e resumo", summarize(all_debtors(con))["paid"] >= 300000)
+            blocked = False
+            try:
+                con.execute("SAVEPOINT chk")
+                con.execute("INSERT INTO payments(debtor_id,amount_cents,paid_date,method,created_at,updated_at)"
+                            " VALUES(?,?,?,?,?,?)", (did, -5, t.isoformat(), "PIX", ts, ts))
+            except Exception:
+                blocked = True
+                con.execute("ROLLBACK TO SAVEPOINT chk")
+            check("o banco recusa pagamento com valor negativo", blocked)
+        finally:
+            con.execute("ROLLBACK")
+        left = con.execute("SELECT COUNT(*) AS n FROM debtors WHERE name = ?", ("José Verificação",)).fetchone()["n"]
+        check("nada ficou gravado (teste desfeito)", left == 0)
+    except Exception as exc:                            # noqa: BLE001
+        print("  FALHA ao falar com o banco:", exc)
+        return 1
+    finally:
+        con.close()
+    print("\nTudo certo." if not fails else f"\n{len(fails)} verificação(ões) falharam.")
+    return 1 if fails else 0
 
 
 DEMO = [
@@ -96,7 +170,7 @@ DEMO = [
 
 
 def cmd_demo(app):
-    con = connect(app.config["DATABASE"])
+    con = open_db(app.config)
     try:
         if con.execute("SELECT COUNT(*) FROM debtors").fetchone()[0]:
             print("O banco já possui devedores cadastrados; dados de demonstração não foram carregados.")
@@ -105,22 +179,21 @@ def cmd_demo(app):
         con.close()
     with app.app_context():
         t = today()
-        con = connect(app.config["DATABASE"])
+        con = open_db(app.config)
         try:
             ts = iso_now()
             for name, contact, total, ago, due_in, desc, pays in DEMO:
                 created = (t - timedelta(days=ago)).isoformat()
                 cur = con.execute(
                     "INSERT INTO debtors(name,contact,total_cents,created_date,due_date,description,notes,created_at,updated_at)"
-                    " VALUES(?,?,?,?,?,?,?,?,?) RETURNING id",
+                    " VALUES(?,?,?,?,?,?,?,?,?)",
                     (name, contact or None, total * 100, created, (t + timedelta(days=due_in)).isoformat(),
                      desc, None, ts, ts))
-                debtor_id = cur.fetchone()["id"]
                 for days_ago, value, method in pays:
                     con.execute(
                         "INSERT INTO payments(debtor_id,amount_cents,paid_date,method,notes,created_at,updated_at)"
                         " VALUES(?,?,?,?,?,?,?)",
-                        (debtor_id, value * 100, (t - timedelta(days=days_ago)).isoformat(), method, None, ts, ts))
+                        (cur.lastrowid, value * 100, (t - timedelta(days=days_ago)).isoformat(), method, None, ts, ts))
         finally:
             con.close()
     print("Dados de demonstração carregados (10 devedores fictícios).")
@@ -128,7 +201,7 @@ def cmd_demo(app):
 
 
 COMMANDS = {"criar-admin": cmd_create_admin, "redefinir-senha": cmd_reset_password,
-            "backup": cmd_backup, "dados-demo": cmd_demo}
+            "backup": cmd_backup, "dados-demo": cmd_demo, "verificar-banco": cmd_verify}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:

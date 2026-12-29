@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from email.message import EmailMessage
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
 from flask import (Flask, abort, current_app, flash, g, jsonify, redirect,
@@ -33,6 +34,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 BASE_DIR = Path(__file__).resolve().parent
 
 METHODS = ["PIX", "Dinheiro", "Transferência", "Outro"]
+EXPENSE_METHODS = ["Cartão de crédito", "Cartão de débito", "PIX", "Dinheiro", "Boleto", "Outro"]
+EXPENSE_CATEGORIES = ["Alimentação", "Mercado", "Transporte", "Moradia", "Contas", "Saúde", "Lazer",
+                      "Compras", "Assinaturas", "Educação", "Outros"]
 MAX_CENTS = 99_999_999_999          # R$ 999.999.999,99
 MIN_PASSWORD = 10
 LOCK_AFTER = 5                       # tentativas erradas antes de bloquear
@@ -43,12 +47,20 @@ MONTHS_FULL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho",
                "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
 PUBLIC_ENDPOINTS = {"index", "login", "login_post", "forgot", "forgot_post",
-                    "reset", "reset_post", "robots", "static"}
+                    "reset", "reset_post", "robots", "static", "setup", "setup_post"}
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # --------------------------------------------------------------------------
 # Ícones (traço, estilo Lucide) — renderizados inline para não depender de CDN
 # --------------------------------------------------------------------------
 ICONS = {
+    "card": '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    "moon": '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    "message": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    "copy": '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    "arrow-up-right": '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+    "trophy": '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
     "dashboard": '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
     "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -177,6 +189,22 @@ def brl(cents) -> str:
     neg = cents < 0
     v = f"{abs(cents) / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return f"{'-' if neg else ''}R$ {v}"
+
+
+def whatsapp_link(d) -> str:
+    """Link wa.me com mensagem de cobrança educada; vazio se não houver telefone válido."""
+    digits = re.sub(r"\D", "", str(d.get("contact") or ""))
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) in (10, 11):
+        digits = "55" + digits
+    if not 12 <= len(digits) <= 15:
+        return ""
+    first = str(d.get("name") or "").split()[0] if str(d.get("name") or "").strip() else ""
+    msg = (f"Olá{', ' + first if first else ''}! Tudo bem? Passando para lembrar do saldo de "
+           f"{brl(d['remaining_cents'])} com vencimento em {date_br(d['due_date'])}. "
+           "Qualquer dúvida estou à disposição. Obrigado!")
+    return f"https://wa.me/{digits}?text={quote(msg)}"
 
 
 def brl_input(cents) -> str:
@@ -316,6 +344,19 @@ CREATE TABLE IF NOT EXISTS payments(
 );
 CREATE INDEX IF NOT EXISTS idx_payments_debtor ON payments(debtor_id);
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(paid_date);
+CREATE TABLE IF NOT EXISTS expenses(
+  id INTEGER PRIMARY KEY,
+  description TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+  spent_date TEXT NOT NULL,
+  category TEXT NOT NULL,
+  method TEXT NOT NULL,
+  card TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(spent_date);
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY,
   ts TEXT NOT NULL,
@@ -342,78 +383,178 @@ CREATE TABLE IF NOT EXISTS password_resets(
 """
 
 
+# --------------------------------------------------------------------------
+# Banco de dados: PostgreSQL (produção / Supabase) ou SQLite (uso local e testes)
+# --------------------------------------------------------------------------
+PG_LOCK_ID = 727311      # trava global: serializa as gravações (equivale ao BEGIN IMMEDIATE do SQLite)
+
+SCHEMA_PG = [
+    """CREATE TABLE IF NOT EXISTS users(
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  email TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT,
+  last_login TEXT,
+  created_at TEXT NOT NULL)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_uq ON users (lower(email))",
+    """CREATE TABLE IF NOT EXISTS debtors(
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL,
+  contact TEXT,
+  total_cents BIGINT NOT NULL CHECK(total_cents > 0),
+  created_date TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  description TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS payments(
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  debtor_id BIGINT NOT NULL REFERENCES debtors(id) ON DELETE CASCADE,
+  amount_cents BIGINT NOT NULL CHECK(amount_cents > 0),
+  paid_date TEXT NOT NULL,
+  method TEXT NOT NULL,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_payments_debtor ON payments(debtor_id)",
+    "CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(paid_date)",
+    """CREATE TABLE IF NOT EXISTS expenses(
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  description TEXT NOT NULL,
+  amount_cents BIGINT NOT NULL CHECK(amount_cents > 0),
+  spent_date TEXT NOT NULL,
+  category TEXT NOT NULL,
+  method TEXT NOT NULL,
+  card TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(spent_date)",
+    """CREATE TABLE IF NOT EXISTS audit_log(
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  ts TEXT NOT NULL,
+  user_email TEXT,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id BIGINT,
+  debtor_id BIGINT,
+  debtor_name TEXT,
+  summary TEXT NOT NULL,
+  before_json TEXT,
+  after_json TEXT,
+  ip TEXT)""",
+    "CREATE INDEX IF NOT EXISTS idx_audit_debtor ON audit_log(debtor_id)",
+    """CREATE TABLE IF NOT EXISTS password_resets(
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL)""",
+    # Supabase expõe o schema public por uma API REST. RLS ligada e sem políticas = a API
+    # pública não enxerga nada; o sistema acessa direto pela conexão do banco (que ignora RLS).
+    "ALTER TABLE users ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE debtors ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE payments ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE password_resets ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE expenses ENABLE ROW LEVEL SECURITY",
+    """DO $$
+BEGIN
+  REVOKE ALL ON TABLE users, debtors, payments, audit_log, password_resets, expenses FROM anon, authenticated;
+EXCEPTION WHEN undefined_object THEN NULL;
+END $$""",
+]
+
+
+class DatabaseUnavailable(Exception):
+    """Não foi possível conectar ao banco de dados."""
+
+
 class HybridRow(dict):
-    """Row PostgreSQL com acesso por nome e por índice, como sqlite3.Row."""
+    """Linha com acesso por nome (row["x"]) e por posição (row[0]), como sqlite3.Row."""
     def __getitem__(self, key):
         if isinstance(key, int):
             return list(self.values())[key]
         return super().__getitem__(key)
 
 
-def _hybrid_row(cursor):
-    names = [col.name for col in cursor.description]
-    return HybridRow(zip(names, row) for row in cursor.fetchone())
+def normalize_db_url(url: str) -> str:
+    url = url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if "sslmode=" not in url and (urlsplit(url).hostname or "") not in ("localhost", "127.0.0.1", "::1"):
+        url += ("&" if "?" in url else "?") + "sslmode=require"
+    return url
 
 
-class PostgresConnection:
-    """Adaptador pequeno para manter as consultas existentes compatíveis."""
-    def __init__(self, url):
-        import psycopg
-        from psycopg.rows import tuple_row
-        if "sslmode=" not in url:
-            url += ("&" if "?" in url else "?") + "sslmode=require"
-        self.raw = psycopg.connect(url, autocommit=True, row_factory=tuple_row)
-
-    @staticmethod
-    def _sql(sql):
-        sql = sql.replace("BEGIN IMMEDIATE", "BEGIN")
-        sql = sql.replace("norm(name)", "lower(name)")
-        sql = sql.replace("COLLATE NOCASE", "")
-        # As consultas usam placeholders qmark do SQLite; converte para psycopg.
-        return sql.replace("?", "%s")
-
-    def execute(self, sql, params=()):
-        from psycopg.rows import tuple_row
-        cur = self.raw.cursor(row_factory=tuple_row)
-        cur.execute(self._sql(sql), params)
-        return PostgresCursor(cur)
-
-    def executescript(self, script):
-        for statement in script.split(";"):
-            if statement.strip():
-                self.execute(statement)
-
-    def create_function(self, *args, **kwargs):
-        # A função SQLite norm() é convertida para lower() em consultas PG.
-        return None
-
-    def close(self):
-        self.raw.close()
+def pg_connect(url: str):
+    """Conexão psycopg 3 em autocommit. Sem prepared statements (o pooler do Supabase não os aceita)."""
+    import psycopg
+    from psycopg.rows import dict_row
+    return psycopg.connect(normalize_db_url(url), autocommit=True, row_factory=dict_row,
+                           prepare_threshold=None, connect_timeout=10)
 
 
-class PostgresCursor:
-    def __init__(self, cursor):
-        self.cursor = cursor
-    def _row(self, row):
-        if row is None:
-            return None
-        return HybridRow((d.name, value) for d, value in zip(self.cursor.description, row))
+_pg_sql_cache: dict = {}
+
+
+def to_pg_sql(sql: str) -> str:
+    """Placeholders '?' -> '%s' (e '%' literal escapado). Todo valor segue como parâmetro (sem SQL injection)."""
+    out = _pg_sql_cache.get(sql)
+    if out is None:
+        out = _pg_sql_cache[sql] = sql.replace("%", "%%").replace("?", "%s")
+    return out
+
+
+class PgResult:
+    def __init__(self, cur, lastrowid=None):
+        self.cur, self.lastrowid = cur, lastrowid
+
     def fetchone(self):
-        return self._row(self.cursor.fetchone())
+        row = self.cur.fetchone()
+        return HybridRow(row) if row is not None else None
+
     def fetchall(self):
-        return [self._row(r) for r in self.cursor.fetchall()]
-    @property
-    def lastrowid(self):
-        row = self.fetchone()
-        return row["id"] if row else None
+        return [HybridRow(r) for r in self.cur.fetchall()]
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
     @property
     def rowcount(self):
-        return self.cursor.rowcount
+        return self.cur.rowcount
 
 
-def connect(path):
-    if str(path).startswith(("postgres://", "postgresql://")):
-        return PostgresConnection(str(path))
+class PgDB:
+    """Mesma interface usada com o SQLite (execute/close), sobre uma conexão PostgreSQL."""
+    is_pg = True
+
+    def __init__(self, raw):
+        self.raw = raw
+
+    def execute(self, sql, params=()):
+        pg = to_pg_sql(sql)
+        wants_id = pg.lstrip()[:6].upper() == "INSERT" and "RETURNING" not in pg.upper()
+        if wants_id:
+            pg += " RETURNING id"
+        cur = self.raw.execute(pg, tuple(params))
+        last = None
+        if wants_id:
+            row = cur.fetchone()
+            last = row["id"] if row else None
+        return PgResult(cur, last)
+
+    def close(self):
+        try:
+            self.raw.close()
+        except Exception:
+            pass
+
+
+def connect(path) -> sqlite3.Connection:
     con = sqlite3.connect(str(path), timeout=20, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
@@ -423,35 +564,76 @@ def connect(path):
     return con
 
 
-def get_db() -> sqlite3.Connection:
+def is_pg(db) -> bool:
+    return isinstance(db, PgDB)
+
+
+def using_pg() -> bool:
+    return bool(current_app.config.get("DATABASE_URL"))
+
+
+def open_db(cfg):
+    """Abre o banco configurado: PostgreSQL se houver DATABASE_URL, senão o arquivo SQLite."""
+    url = cfg.get("DATABASE_URL")
+    if not url:
+        return connect(cfg["DATABASE"])
+    factory = cfg.get("PG_FACTORY") or pg_connect
+    last = None
+    for attempt in range(3):                       # o Supabase pode demorar a "acordar"
+        try:
+            return PgDB(factory(url))
+        except Exception as exc:                   # noqa: BLE001 - qualquer falha de conexão
+            last = exc
+            time.sleep(0.6 * (attempt + 1))
+    raise DatabaseUnavailable(str(last))
+
+
+def get_db():
     if "db" not in g:
-        g.db = connect(current_app.config["DATABASE"])
+        g.db = open_db(current_app.config)
     return g.db
 
 
 @contextmanager
 def transaction(db):
-    db.execute("BEGIN IMMEDIATE")
+    if is_pg(db):
+        db.execute("BEGIN")
+        db.execute(f"SELECT pg_advisory_xact_lock({PG_LOCK_ID})")
+    else:
+        db.execute("BEGIN IMMEDIATE")
     try:
         yield db
         db.execute("COMMIT")
     except BaseException:
-        db.execute("ROLLBACK")
+        try:
+            db.execute("ROLLBACK")
+        except Exception:                          # conexão já caiu: nada a desfazer
+            pass
         raise
 
 
-def init_db(path):
-    con = connect(path)
+def init_db(cfg):
+    con = open_db(cfg)
     try:
-        if isinstance(con, PostgresConnection):
-            pg_schema = SCHEMA.replace("INTEGER PRIMARY KEY", "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY")
-            pg_schema = pg_schema.replace("email TEXT NOT NULL UNIQUE COLLATE NOCASE", "email TEXT NOT NULL UNIQUE")
-            con.executescript(pg_schema)
-            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email))")
+        if is_pg(con):
+            with transaction(con):                 # DDL do PostgreSQL é transacional
+                for stmt in SCHEMA_PG:
+                    con.execute(stmt)
         else:
             con.executescript(SCHEMA)
     finally:
         con.close()
+
+
+_ACC_FROM = "áàâãäåéèêëíìîïóòôõöúùûüçñýÿÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝ"
+_ACC_TO = "aaaaaaeeeeiiiiooooouuuucnyyAAAAAAEEEEIIIIOOOOOUUUUCNY"
+
+
+def norm_expr(db, col: str) -> str:
+    """Expressão SQL 'sem acento e sem maiúsculas' equivalente à função normalize()."""
+    if is_pg(db):
+        return f"lower(translate({col}, '{_ACC_FROM}', '{_ACC_TO}'))"
+    return f"norm({col})"
 
 
 def audit(db, action, entity, summary, entity_id=None, before=None, after=None,
@@ -471,32 +653,25 @@ def audit(db, action, entity, summary, entity_id=None, before=None, after=None,
 # --------------------------------------------------------------------------
 # Backups
 # --------------------------------------------------------------------------
-BACKUP_RE = re.compile(r"^gm_financas_(\d{8})_(\d{6})_([a-z-]+)\.(db|json)$")
+BACKUP_RE = re.compile(r"^gm_financas_(\d{8})_(\d{6})_([a-z-]+)\.db$")
 KEEP_BACKUPS = 60
 
 
-def make_backup(reason="manual") -> Path:
+def make_backup(reason="manual") -> Path | None:
+    """Backup do arquivo SQLite. No PostgreSQL/Supabase não se aplica (use a exportação JSON)."""
     cfg = current_app.config
+    if cfg.get("DATABASE_URL"):
+        return None
     folder = Path(cfg["BACKUP_DIR"])
     folder.mkdir(parents=True, exist_ok=True)
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
-    is_postgres = str(cfg["DATABASE"]).startswith(("postgres://", "postgresql://"))
-    path = folder / f"gm_financas_{stamp}_{reason}.{'json' if is_postgres else 'db'}"
-    if is_postgres:
-        con = connect(cfg["DATABASE"])
-        try:
-            payload = {table: [dict(row) for row in con.execute(f"SELECT * FROM {table}").fetchall()]
-                       for table in ("users", "debtors", "payments", "audit_log", "password_resets")}
-            path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        finally:
-            con.close()
-    else:
-        src, dst = sqlite3.connect(cfg["DATABASE"]), sqlite3.connect(str(path))
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-            src.close()
+    path = folder / f"gm_financas_{stamp}_{reason}.db"
+    src, dst = sqlite3.connect(cfg["DATABASE"]), sqlite3.connect(str(path))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
     try:
         os.chmod(path, 0o600)
     except OSError:
@@ -513,6 +688,8 @@ def make_backup(reason="manual") -> Path:
 def list_backups():
     folder = Path(current_app.config["BACKUP_DIR"])
     out = []
+    if using_pg():
+        return out
     if folder.exists():
         for p in sorted(folder.iterdir(), reverse=True):
             m = BACKUP_RE.match(p.name)
@@ -524,6 +701,8 @@ def list_backups():
 
 
 def maybe_daily_backup():
+    if using_pg():
+        return
     day = today().isoformat()
     state = current_app.extensions.setdefault("gm_state", {})
     if state.get("backup_day") == day:
@@ -545,7 +724,7 @@ DEBTOR_SQL = """
 SELECT d.*, COALESCE(p.paid, 0) AS paid_cents, COALESCE(p.cnt, 0) AS pay_count,
        p.last_date AS last_payment_date
   FROM debtors d
-  LEFT JOIN (SELECT debtor_id, SUM(amount_cents) AS paid, COUNT(*) AS cnt,
+  LEFT JOIN (SELECT debtor_id, CAST(SUM(amount_cents) AS BIGINT) AS paid, COUNT(*) AS cnt,
                     MAX(paid_date) AS last_date
                FROM payments GROUP BY debtor_id) p ON p.debtor_id = d.id
 """
@@ -582,7 +761,7 @@ def decorate(row, ref: date | None = None) -> dict:
 
 def all_debtors(db):
     ref = today()
-    return [decorate(r, ref) for r in db.execute(DEBTOR_SQL + " ORDER BY d.name COLLATE NOCASE")]
+    return [decorate(r, ref) for r in db.execute(DEBTOR_SQL + " ORDER BY lower(d.name), d.id")]
 
 
 def get_debtor(db, did):
@@ -607,7 +786,7 @@ def summarize(debtors):
 
 def monthly_series(db, d_from: date, d_to: date):
     rows = db.execute(
-        "SELECT substr(paid_date,1,7) AS ym, SUM(amount_cents) AS total, COUNT(*) AS n "
+        "SELECT substr(paid_date,1,7) AS ym, CAST(SUM(amount_cents) AS BIGINT) AS total, COUNT(*) AS n "
         "FROM payments WHERE paid_date >= ? AND paid_date <= ? GROUP BY ym",
         (d_from.isoformat(), d_to.isoformat())).fetchall()
     by = {r["ym"]: r for r in rows}
@@ -624,11 +803,11 @@ PAYMENTS_SQL = """
 SELECT * FROM (
   SELECT p.id, p.debtor_id, p.amount_cents, p.paid_date, p.method, p.notes, p.created_at,
          p.updated_at, d.name, d.total_cents,
-         d.total_cents - SUM(p.amount_cents) OVER (PARTITION BY p.debtor_id
-                ORDER BY p.paid_date, p.id) AS balance_after_cents,
-         d.total_cents - SUM(p.amount_cents) OVER (PARTITION BY p.debtor_id) AS debtor_remaining_cents
+         CAST(d.total_cents - SUM(p.amount_cents) OVER (PARTITION BY p.debtor_id
+                ORDER BY p.paid_date, p.id) AS BIGINT) AS balance_after_cents,
+         CAST(d.total_cents - SUM(p.amount_cents) OVER (PARTITION BY p.debtor_id) AS BIGINT) AS debtor_remaining_cents
     FROM payments p JOIN debtors d ON d.id = p.debtor_id
-)
+) AS pay_q
 """
 
 
@@ -640,7 +819,7 @@ def query_payments(db, q="", method="", d_from="", d_to="", debtor_id=None,
                    limit=None, offset=0):
     where, params = [], []
     if q:
-        where.append("norm(name) LIKE ? ESCAPE '\\'")
+        where.append(norm_expr(db, "name") + " LIKE ? ESCAPE '\\'")
         params.append(f"%{like_escape(normalize(q))}%")
     if method in METHODS:
         where.append("method = ?")
@@ -655,7 +834,7 @@ def query_payments(db, q="", method="", d_from="", d_to="", debtor_id=None,
         where.append("debtor_id = ?")
         params.append(debtor_id)
     clause = (" WHERE " + " AND ".join(where)) if where else ""
-    totals = db.execute(f"SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents),0) AS s FROM ({PAYMENTS_SQL}){clause}",
+    totals = db.execute(f"SELECT COUNT(*) AS n, COALESCE(CAST(SUM(amount_cents) AS BIGINT),0) AS s FROM ({PAYMENTS_SQL}) AS pq{clause}",
                         params).fetchone()
     sql = f"{PAYMENTS_SQL}{clause} ORDER BY paid_date DESC, id DESC"
     if limit:
@@ -761,6 +940,75 @@ def validate_payment_form(form):
     data = {"amount_cents": amount, "paid_date": paid.isoformat() if paid else None,
             "method": method, "notes": notes or None}
     return data, errors
+
+
+def validate_expense_form(form):
+    errors = {}
+    description = clean(form.get("description"))
+    if not description:
+        errors["description"] = "Diga com o que você gastou."
+    elif len(description) > 120:
+        errors["description"] = "Use no máximo 120 caracteres."
+    amount = None
+    try:
+        amount = parse_money(form.get("amount"))
+        if amount <= 0:
+            errors["amount"] = "O valor deve ser maior que zero."
+        elif amount > MAX_CENTS:
+            errors["amount"] = "Valor acima do limite permitido."
+    except ValueError:
+        errors["amount"] = "Informe um valor válido, por exemplo 89,90."
+    spent = None
+    try:
+        spent = parse_date(form.get("spent_date"))
+        if spent > today() + timedelta(days=366):
+            errors["spent_date"] = "Data muito distante no futuro."
+    except ValueError:
+        errors["spent_date"] = "Informe uma data válida."
+    category = clean(form.get("category"))
+    if category not in EXPENSE_CATEGORIES:
+        errors["category"] = "Escolha uma categoria."
+    method = clean(form.get("method"))
+    if method not in EXPENSE_METHODS:
+        errors["method"] = "Escolha a forma de pagamento."
+    card = clean(form.get("card"))
+    if len(card) > 40:
+        errors["card"] = "Use no máximo 40 caracteres."
+    notes = clean(form.get("notes"), multiline=True)
+    if len(notes) > 1000:
+        errors["notes"] = "A observação pode ter no máximo 1000 caracteres."
+    data = {"description": description, "amount_cents": amount,
+            "spent_date": spent.isoformat() if spent else None, "category": category, "method": method,
+            "card": card if method.startswith("Cartão") and card else None, "notes": notes or None}
+    return data, errors
+
+
+def month_bounds(ym):
+    """'2026-12' -> ('2026-12-01', '2027-01-01'); mês inválido -> mês atual."""
+    try:
+        y, m = (int(x) for x in ym.split("-"))
+        first = date(y, m, 1)
+    except (ValueError, AttributeError):
+        first = today().replace(day=1)
+    nxt = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    prev = date(first.year - (first.month == 1), (first.month - 2) % 12 + 1, 1)
+    return first, nxt, prev
+
+
+def expense_summary(db, first: date, nxt: date):
+    """Totais do mês: geral, por categoria e por forma de pagamento (valores inteiros em centavos)."""
+    f, n = first.isoformat(), nxt.isoformat()
+
+    def one(sql):
+        return db.execute(sql, (f, n)).fetchall()
+    total = db.execute("SELECT COALESCE(CAST(SUM(amount_cents) AS BIGINT),0), COUNT(*) FROM expenses "
+                       "WHERE spent_date >= ? AND spent_date < ?", (f, n)).fetchone()
+    cats = one("SELECT category AS k, CAST(SUM(amount_cents) AS BIGINT) AS cents, COUNT(*) AS n FROM expenses "
+               "WHERE spent_date >= ? AND spent_date < ? GROUP BY category ORDER BY cents DESC, category")
+    meths = one("SELECT method AS k, CAST(SUM(amount_cents) AS BIGINT) AS cents, COUNT(*) AS n FROM expenses "
+                "WHERE spent_date >= ? AND spent_date < ? GROUP BY method ORDER BY cents DESC, method")
+    return {"total": int(total[0]), "count": int(total[1]),
+            "cats": [dict(r) for r in cats], "methods": [dict(r) for r in meths]}
 
 
 def validate_new_password(password, confirm):
@@ -1214,6 +1462,10 @@ def load_secret(data_dir: Path) -> str:
     return key
 
 
+def has_admin(db) -> bool:
+    return db.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"] > 0
+
+
 def create_app(config: dict | None = None) -> Flask:
     app = Flask(__name__)
     cfg = {
@@ -1227,19 +1479,25 @@ def create_app(config: dict | None = None) -> Flask:
         "MAX_CONTENT_LENGTH": 1024 * 1024,
         "JSON_AS_ASCII": False,
         "BASE_URL": os.environ.get("GM_BASE_URL", ""),
+        # PostgreSQL (Supabase). Sem DATABASE_URL o sistema usa um arquivo SQLite local.
+        "DATABASE_URL": os.environ.get("DATABASE_URL") or os.environ.get("GM_DATABASE_URL") or None,
+        # Código opcional exigido na tela /setup (recomendado em sites públicos).
+        "SETUP_CODE": os.environ.get("GM_SETUP_CODE") or None,
     }
     if config:
         cfg.update(config)
     data_dir = Path(cfg["DATA_DIR"])
     data_dir.mkdir(parents=True, exist_ok=True)
-    cfg.setdefault("DATABASE", os.environ.get("DATABASE_URL") or str(data_dir / "gm_financas.db"))
+    cfg.setdefault("DATABASE", str(data_dir / "gm_financas.db"))
     cfg.setdefault("BACKUP_DIR", str(data_dir / "backups"))
     cfg.setdefault("RESET_LOG", str(data_dir / "links_recuperacao.log"))
     if not cfg.get("SECRET_KEY"):
+        if cfg.get("DATABASE_URL") and not os.environ.get("GM_SECRET_KEY"):
+            print("[GM Finanças] AVISO: defina GM_SECRET_KEY; sem ela as sessões se perdem a cada reinício.", flush=True)
         cfg["SECRET_KEY"] = load_secret(data_dir)
     app.config.update(cfg)
     app.config["DUMMY_HASH"] = generate_password_hash(secrets.token_hex(8))
-    init_db(app.config["DATABASE"])
+    init_db(app.config)
 
     if os.environ.get("GM_TRUST_PROXY") == "1":
         from werkzeug.middleware.proxy_fix import ProxyFix
@@ -1250,7 +1508,8 @@ def create_app(config: dict | None = None) -> Flask:
         "brl": brl, "brl_input": brl_input, "date_br": date_br, "datetime_br": datetime_br,
         "initials": initials,
     })
-    app.jinja_env.globals.update(icon=icon, METHODS=METHODS)
+    app.jinja_env.globals.update(icon=icon, METHODS=METHODS, EXPENSE_METHODS=EXPENSE_METHODS,
+                                 EXPENSE_CATEGORIES=EXPENSE_CATEGORIES)
 
     @app.context_processor
     def inject():
@@ -1259,7 +1518,8 @@ def create_app(config: dict | None = None) -> Flask:
         v = int(max(css.stat().st_mtime, js.stat().st_mtime)) if css.exists() and js.exists() else 1
         return {"csrf_token": lambda: session.setdefault("csrf", secrets.token_urlsafe(32)),
                 "asset_v": v, "today_iso": today().isoformat(),
-                "current_email": session.get("email")}
+                "current_email": session.get("email"), "pg": using_pg(),
+                "whatsapp_link": whatsapp_link}
 
     # ---- guarda global: login + CSRF + cabeçalhos -------------------------
     @app.before_request
@@ -1341,6 +1601,8 @@ def create_app(config: dict | None = None) -> Flask:
     def login():
         if session.get("uid"):
             return redirect(url_for("dashboard"))
+        if not has_admin(get_db()):
+            return redirect(url_for("setup"))
         return render_template("login.html", next=safe_next(request.args.get("next")))
 
     @app.post("/entrar")
@@ -1396,6 +1658,47 @@ def create_app(config: dict | None = None) -> Flask:
         session["prev_login"] = prev_login
         session.permanent = True
         return redirect(nxt or url_for("dashboard"))
+
+    # ---- configuração inicial: cria o PRIMEIRO administrador e se tranca sozinha ----
+    @app.get("/setup")
+    def setup():
+        if has_admin(get_db()):
+            return redirect(url_for("login"))
+        return render_template("setup.html", needs_code=bool(current_app.config.get("SETUP_CODE")))
+
+    @app.post("/setup")
+    def setup_post():
+        db = get_db()
+        if has_admin(db):                              # já configurado: ninguém cria outro administrador
+            return redirect(url_for("login"))
+        needs_code = bool(current_app.config.get("SETUP_CODE"))
+        ip = request.remote_addr or "?"
+        if limiter.count(f"setup:{ip}", 900) >= 10:
+            return render_template("setup.html", needs_code=needs_code,
+                                   error="Muitas tentativas. Aguarde alguns minutos."), 429
+        limiter.add(f"setup:{ip}")
+        email = clean(request.form.get("email")).lower()[:254]
+        password, confirm = request.form.get("password", "")[:512], request.form.get("confirm", "")[:512]
+        code = request.form.get("code", "")[:256]
+        errors = {}
+        if not EMAIL_RE.match(email):
+            errors["email"] = "Informe um e-mail válido."
+        err = validate_new_password(password, confirm)
+        if err:
+            errors["confirm" if "confirmação" in err else "password"] = err
+        if needs_code and not hmac.compare_digest(code.encode(), current_app.config["SETUP_CODE"].encode()):
+            errors["code"] = "Código de configuração incorreto."
+        if errors:
+            return render_template("setup.html", needs_code=needs_code, errors=errors, email=email), 422
+        with transaction(db):                          # a trava global impede dois cadastros simultâneos
+            created = not has_admin(db)
+            if created:
+                db.execute("INSERT INTO users(email, password_hash, created_at) VALUES(?,?,?)",
+                           (email, generate_password_hash(password), iso_now()))
+                audit(db, "criar", "sistema", "Administrador criado pela configuração inicial", email=email)
+        if created:
+            flash("Administrador criado! Entre com seu e-mail e senha.", "success")
+        return redirect(url_for("login"))
 
     @app.post("/sair")
     def logout():
@@ -1491,7 +1794,18 @@ def create_app(config: dict | None = None) -> Flask:
                           key=lambda d: (d["due_date"], -d["remaining_cents"]))[:5]
         donut = {"paid": stats["paid"], "late": stats["overdue_cents"],
                  "pending": stats["pending"] - stats["overdue_cents"]}
+        cur_m = monthly[-1]["cents"] if monthly else 0
+        prev_m = monthly[-2]["cents"] if len(monthly) > 1 else 0
+        delta = None if not prev_m else round((cur_m - prev_m) * 100 / prev_m)
+        best = max(monthly, key=lambda m: m["cents"]) if monthly else None
+        top = sorted((d for d in debtors if d["remaining_cents"] > 0),
+                     key=lambda d: -d["remaining_cents"])[:5]
+        late = sorted((d for d in debtors if d["overdue"]), key=lambda d: -d["remaining_cents"])[:3]
+        month = {"cur": cur_m, "prev": prev_m, "delta": delta, "label": monthly[-1]["full"] if monthly else "",
+                 "best": best if best and best["cents"] > 0 else None,
+                 "avg": int(sum(m["cents"] for m in monthly) / len(monthly)) if monthly else 0}
         return render_template("dashboard.html", stats=stats, monthly=monthly, recent=recent,
+                               top=top, late=late, month=month,
                                upcoming=upcoming, donut=donut, greeting=greeting(),
                                month_total=sum(m["cents"] for m in monthly),
                                prev_login=session.get("prev_login"))
@@ -1542,10 +1856,10 @@ def create_app(config: dict | None = None) -> Flask:
         with transaction(db):
             cur = db.execute(
                 "INSERT INTO debtors(name,contact,total_cents,created_date,due_date,description,notes,created_at,updated_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?) RETURNING id",
+                " VALUES(?,?,?,?,?,?,?,?,?)",
                 (data["name"], data["contact"], data["total_cents"], data["created_date"], data["due_date"],
                  data["description"], data["notes"], ts, ts))
-            did = cur.fetchone()["id"]
+            did = cur.lastrowid
             audit(db, "criar", "devedor", f"Devedor cadastrado: {data['name']} ({brl(data['total_cents'])})",
                   entity_id=did, after=data, debtor_id=did, debtor_name=data["name"])
         return respond(True, f"{data['name']} foi cadastrado(a) com sucesso.", redirect_to=url_for("debtor_detail", did=did))
@@ -1593,7 +1907,8 @@ def create_app(config: dict | None = None) -> Flask:
         db = get_db()
         if not get_debtor(db, did):
             abort(404)
-        make_backup("antes-excluir")            # rede de segurança antes de apagar
+        if not using_pg():
+            make_backup("antes-excluir")        # rede de segurança antes de apagar (SQLite)
         with transaction(db):
             d = get_debtor(db, did)
             pays = [dict(p) for p in db.execute("SELECT * FROM payments WHERE debtor_id=? ORDER BY paid_date, id", (did,))]
@@ -1604,8 +1919,9 @@ def create_app(config: dict | None = None) -> Flask:
             audit(db, "excluir", "devedor",
                   f"Devedor excluído: {d['name']} (dívida {brl(d['total_cents'])}, {len(pays)} pagamento(s))",
                   entity_id=did, before=snapshot, debtor_id=did, debtor_name=d["name"])
-        return respond(True, f"{d['name']} foi excluído(a). Um backup foi salvo antes da exclusão.",
-                       redirect_to=url_for("debtors"))
+        note = "Os dados ficaram guardados no registro de alterações." if using_pg() \
+            else "Um backup foi salvo antes da exclusão."
+        return respond(True, f"{d['name']} foi excluído(a). {note}", redirect_to=url_for("debtors"))
 
     # ======================================================================
     # Pagamentos
@@ -1628,13 +1944,13 @@ def create_app(config: dict | None = None) -> Flask:
                 ts = iso_now()
                 cur = db.execute(
                     "INSERT INTO payments(debtor_id,amount_cents,paid_date,method,notes,created_at,updated_at)"
-                    " VALUES(?,?,?,?,?,?,?) RETURNING id",
+                    " VALUES(?,?,?,?,?,?,?)",
                     (did, data["amount_cents"], data["paid_date"], data["method"], data["notes"], ts, ts))
                 new_rem = d["remaining_cents"] - data["amount_cents"]
                 audit(db, "criar", "pagamento",
                       f"Pagamento de {brl(data['amount_cents'])} de {d['name']} via {data['method']}"
                       f" (saldo restante {brl(new_rem)})",
-                      entity_id=cur.fetchone()["id"], after=dict(data, debtor_id=did), debtor_id=did, debtor_name=d["name"])
+                      entity_id=cur.lastrowid, after=dict(data, debtor_id=did), debtor_id=did, debtor_name=d["name"])
         except ValidationError as e:
             return respond(False, e.errors.get("_form") or "Verifique os campos destacados.", e.errors)
         if new_rem == 0:
@@ -1690,6 +2006,110 @@ def create_app(config: dict | None = None) -> Flask:
                        else url_for("debtor_detail", did=d["id"]))
 
     # ======================================================================
+    # Gastos pessoais (cartão de crédito, débito, PIX, dinheiro...)
+    # ======================================================================
+    @app.get("/gastos")
+    def expenses():
+        db = get_db()
+        first, nxt, prev = month_bounds(request.args.get("mes", ""))
+        cat = request.args.get("categoria", "")
+        meth = request.args.get("forma", "")
+        q = clean(request.args.get("q"))[:80]
+        where, params = ["spent_date >= ?", "spent_date < ?"], [first.isoformat(), nxt.isoformat()]
+        if cat in EXPENSE_CATEGORIES:
+            where.append("category = ?")
+            params.append(cat)
+        else:
+            cat = ""
+        if meth in EXPENSE_METHODS:
+            where.append("method = ?")
+            params.append(meth)
+        else:
+            meth = ""
+        if q:
+            where.append("(" + norm_expr(db, "description") + " LIKE ? ESCAPE '\\' OR "
+                         + norm_expr(db, "COALESCE(card,'')") + " LIKE ? ESCAPE '\\')")
+            like = f"%{like_escape(normalize(q))}%"
+            params += [like, like]
+        rows = [dict(r) for r in db.execute(
+            "SELECT * FROM expenses WHERE " + " AND ".join(where) +
+            " ORDER BY spent_date DESC, id DESC LIMIT 500", params).fetchall()]
+        month = expense_summary(db, first, nxt)
+        before = expense_summary(db, prev, first)
+        delta = None if not before["total"] else round((month["total"] - before["total"]) * 100 / before["total"])
+        credit = next((m["cents"] for m in month["methods"] if m["k"] == "Cartão de crédito"), 0)
+        days = (min(today(), nxt - timedelta(days=1)) - first).days + 1 if first <= today() else 0
+        avg_day = int(month["total"] / days) if days > 0 else 0
+        filtered_total = sum(r["amount_cents"] for r in rows)
+        ym = f"{first.year}-{first.month:02d}"
+        cur_ym = f"{today().year}-{today().month:02d}"
+        return render_template(
+            "expenses.html", rows=rows, month=month, delta=delta, credit=credit, avg_day=avg_day,
+            ym=ym, cur_ym=cur_ym, label=month_label(ym, full=True, with_year=True),
+            prev_ym=f"{prev.year}-{prev.month:02d}", next_ym=f"{nxt.year}-{nxt.month:02d}",
+            is_current=ym == cur_ym, cat=cat, meth=meth, q=q, filtered_total=filtered_total,
+            filtered=bool(cat or meth or q), categories=EXPENSE_CATEGORIES, methods=EXPENSE_METHODS,
+            top_cat_cents=month["cats"][0]["cents"] if month["cats"] else 0)
+
+    @app.post("/gastos/novo")
+    def expense_create():
+        data, errors = validate_expense_form(request.form)
+        if errors:
+            return respond(False, "Verifique os campos destacados.", errors)
+        db = get_db()
+        ts = iso_now()
+        with transaction(db):
+            cur = db.execute(
+                "INSERT INTO expenses(description,amount_cents,spent_date,category,method,card,notes,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?)",
+                (data["description"], data["amount_cents"], data["spent_date"], data["category"], data["method"],
+                 data["card"], data["notes"], ts, ts))
+            audit(db, "criar", "gasto", f"Gasto de {brl(data['amount_cents'])} em {data['description']} ({data['method']})",
+                  entity_id=cur.lastrowid, after=data)
+        return respond(True, f"Gasto de {brl(data['amount_cents'])} registrado.",
+                       redirect_to=expense_return(data["spent_date"]))
+
+    @app.post("/gastos/<int:eid>/editar")
+    def expense_edit(eid):
+        data, errors = validate_expense_form(request.form)
+        if errors:
+            return respond(False, "Verifique os campos destacados.", errors)
+        db = get_db()
+        with transaction(db):
+            row = db.execute("SELECT * FROM expenses WHERE id=?", (eid,)).fetchone()
+            if not row:
+                abort(404)
+            keys = ("description", "amount_cents", "spent_date", "category", "method", "card", "notes")
+            before = {k: row[k] for k in keys}
+            db.execute("UPDATE expenses SET description=?,amount_cents=?,spent_date=?,category=?,method=?,card=?,"
+                       "notes=?,updated_at=? WHERE id=?",
+                       (data["description"], data["amount_cents"], data["spent_date"], data["category"],
+                        data["method"], data["card"], data["notes"], iso_now(), eid))
+            audit(db, "editar", "gasto", f"Gasto «{data['description']}» alterado de {brl(before['amount_cents'])} "
+                  f"para {brl(data['amount_cents'])}", entity_id=eid, before=before, after=data)
+        return respond(True, "Gasto atualizado.", redirect_to=expense_return(data["spent_date"]))
+
+    @app.post("/gastos/<int:eid>/excluir")
+    def expense_delete(eid):
+        db = get_db()
+        with transaction(db):
+            row = db.execute("SELECT * FROM expenses WHERE id=?", (eid,)).fetchone()
+            if not row:
+                abort(404)
+            before = {k: row[k] for k in ("description", "amount_cents", "spent_date", "category", "method", "card", "notes")}
+            db.execute("DELETE FROM expenses WHERE id=?", (eid,))
+            audit(db, "excluir", "gasto", f"Gasto de {brl(row['amount_cents'])} em {row['description']} excluído",
+                  entity_id=eid, before=before)
+        return respond(True, "Gasto excluído.", redirect_to=expense_return(row["spent_date"], keep=True))
+
+    def expense_return(spent_iso, keep=False):
+        """Volta para a lista do mês do gasto; na exclusão, mantém mês e filtros de onde a pessoa estava."""
+        back = request.form.get("return_to") if keep else None
+        if back and safe_next(back) and back.startswith("/gastos"):
+            return back
+        return url_for("expenses", mes=spent_iso[:7])
+
+    # ======================================================================
     # Histórico financeiro
     # ======================================================================
     @app.get("/historico")
@@ -1711,7 +2131,7 @@ def create_app(config: dict | None = None) -> Flask:
                                    d_from=d_from, d_to=d_to)
         entity = request.args.get("tipo", "")
         where, params = "", []
-        if entity in ("devedor", "pagamento", "sistema"):
+        if entity in ("devedor", "pagamento", "gasto", "sistema"):
             where, params = " WHERE entity = ?", [entity]
         total = db.execute(f"SELECT COUNT(*) AS n FROM audit_log{where}", params).fetchone()["n"]
         pg = paginate(total, page, 30)
@@ -1785,8 +2205,23 @@ def create_app(config: dict | None = None) -> Flask:
             audit(db, "senha", "sistema", "Senha alterada pelo administrador")
         return respond(True, "Senha alterada com sucesso.", redirect_to=url_for("security"))
 
+    @app.get("/seguranca/exportar")
+    def export_json():
+        db = get_db()
+        data = {"sistema": "GM Finanças", "formato": 1, "exportado_em": iso_now()}
+        for table in ("debtors", "payments", "expenses", "audit_log"):      # nomes fixos (nunca vêm do usuário)
+            data[table] = [dict(r) for r in db.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()]
+        with transaction(db):
+            audit(db, "exportar", "sistema", "Backup completo exportado em JSON")
+        buf = io.BytesIO(json.dumps(data, ensure_ascii=False, indent=1, default=str).encode("utf-8"))
+        return send_file(buf, mimetype="application/json", as_attachment=True,
+                         download_name=f"gm-financas-backup-{now_local():%Y%m%d-%H%M}.json")
+
     @app.post("/seguranca/backup")
     def backup_create():
+        if using_pg():
+            flash("Com o banco PostgreSQL use a exportação completa (JSON).", "info")
+            return redirect(url_for("security"))
         path = make_backup("manual")
         db = get_db()
         with transaction(db):
@@ -1812,6 +2247,14 @@ def create_app(config: dict | None = None) -> Flask:
             return jsonify(ok=False, message="Registro não encontrado."), 404
         return render_template("error.html", code=404, title="Página não encontrada",
                                text="O endereço acessado não existe ou o registro foi removido."), 404
+
+    @app.errorhandler(DatabaseUnavailable)
+    def db_unavailable(exc):
+        current_app.logger.error("Banco de dados indisponível: %s", exc)
+        if wants_json():
+            return jsonify(ok=False, message="Banco de dados indisponível no momento. Tente novamente."), 503
+        return render_template("error.html", code=503, title="Banco de dados indisponível",
+                               text="Não foi possível conectar ao banco de dados. Aguarde um instante e atualize a página."), 503
 
     @app.errorhandler(413)
     def too_large(_e):

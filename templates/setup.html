@@ -1,0 +1,47 @@
+{% extends "auth_base.html" %}
+{% block title %}Configuração inicial{% endblock %}
+{% block card %}
+<p class="eyebrow">Configuração inicial</p>
+<h2>Crie o administrador</h2>
+<p class="auth-sub">Esta é a primeira vez que o sistema é aberto. Cadastre o e-mail e a senha do único administrador. Depois disso, esta tela é bloqueada automaticamente.</p>
+
+{% if error %}<div class="alert alert-error" role="alert">{{ icon('alert', 18) }}<span>{{ error }}</span></div>{% endif %}
+
+<form method="post" action="{{ url_for('setup_post') }}" class="form auth-form" data-once novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field {{ 'invalid' if errors and errors.email }}">
+    <label for="email">Seu e-mail</label>
+    <div class="input-wrap"><span class="input-icon">{{ icon('mail', 18) }}</span>
+      <input class="input has-icon" id="email" name="email" type="email" required autofocus autocomplete="username" value="{{ email or '' }}" placeholder="voce@email.com">
+    </div>
+    {% if errors and errors.email %}<p class="field-error">{{ errors.email }}</p>{% endif %}
+  </div>
+  <div class="field {{ 'invalid' if errors and errors.password }}">
+    <label for="password">Senha</label>
+    <div class="input-wrap"><span class="input-icon">{{ icon('lock', 18) }}</span>
+      <input class="input has-icon has-action" id="password" name="password" type="password" required autocomplete="new-password" minlength="10" placeholder="Mínimo 10 caracteres, com letras e números">
+      <button type="button" class="input-action" data-toggle-password aria-label="Mostrar senha">{{ icon('eye', 18) }}</button>
+    </div>
+    {% if errors and errors.password %}<p class="field-error">{{ errors.password }}</p>{% endif %}
+  </div>
+  <div class="field {{ 'invalid' if errors and errors.confirm }}">
+    <label for="confirm">Repita a senha</label>
+    <div class="input-wrap"><span class="input-icon">{{ icon('lock', 18) }}</span>
+      <input class="input has-icon" id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="10">
+    </div>
+    {% if errors and errors.confirm %}<p class="field-error">{{ errors.confirm }}</p>{% endif %}
+  </div>
+  {% if needs_code %}
+  <div class="field {{ 'invalid' if errors and errors.code }}">
+    <label for="code">Código de configuração</label>
+    <div class="input-wrap"><span class="input-icon">{{ icon('key', 18) }}</span>
+      <input class="input has-icon" id="code" name="code" type="password" required autocomplete="off" placeholder="O valor de GM_SETUP_CODE">
+    </div>
+    <p class="field-hint">É o valor que você cadastrou na variável GM_SETUP_CODE no Render.</p>
+    {% if errors and errors.code %}<p class="field-error">{{ errors.code }}</p>{% endif %}
+  </div>
+  {% endif %}
+  <button class="btn btn-gold btn-block btn-lg" type="submit" data-submit><span data-submit-label>Criar administrador</span></button>
+</form>
+<p class="auth-note">{{ icon('lock', 14) }} A senha é guardada com hash seguro e nunca em texto puro.</p>
+{% endblock %}

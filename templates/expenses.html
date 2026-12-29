@@ -1,0 +1,139 @@
+{% extends "layout.html" %}
+{% block title %}Gastos{% endblock %}
+{% block crumb %}Gastos{% endblock %}
+{% block content %}
+<div class="page-head rise">
+  <div>
+    <p class="eyebrow">Finanças pessoais</p>
+    <h1>Meus gastos</h1>
+    <p class="lead">Registre o que você gasta no cartão de crédito, no débito, no PIX ou em dinheiro.</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-outline btn-lg" data-open="modal-expense" data-mode="create" data-method="Cartão de crédito">{{ icon('card', 20) }} Gasto no cartão</button>
+    <button type="button" class="btn btn-gold btn-lg" data-open="modal-expense" data-mode="create">{{ icon('plus', 20) }} Novo gasto</button>
+  </div>
+</div>
+
+<div class="month-nav rise" style="--i:1">
+  <a class="icon-btn" href="{{ url_for('expenses', mes=prev_ym) }}" aria-label="Mês anterior" title="Mês anterior">{{ icon('arrow-left', 19) }}</a>
+  <b class="serif">{{ label|capitalize }}</b>
+  {% if is_current %}<span class="icon-btn month-nav-off" aria-hidden="true">{{ icon('arrow-right', 19) }}</span>
+  {% else %}<a class="icon-btn" href="{{ url_for('expenses', mes=next_ym) }}" aria-label="Próximo mês" title="Próximo mês">{{ icon('arrow-right', 19) }}</a>{% endif %}
+  {% if not is_current %}<a class="link-more" href="{{ url_for('expenses') }}">Ir para o mês atual</a>{% endif %}
+</div>
+
+<section class="insights insights-4">
+  <article class="card insight rise" style="--i:2">
+    <span class="insight-label">Total gasto no mês</span>
+    <b class="serif">{{ month.total|brl }}</b>
+    {% if delta is not none %}<span class="delta {{ 'down' if delta > 0 else 'up' }}">{{ icon('arrow-up-right', 14) }} {{ '+' if delta > 0 }}{{ delta }}% vs. mês anterior</span>
+    {% else %}<span class="delta flat">{{ month.count }} lançamento{{ 's' if month.count != 1 }}</span>{% endif %}
+  </article>
+  <article class="card insight rise" style="--i:3">
+    <span class="insight-label">Cartão de crédito</span>
+    <b class="serif">{{ credit|brl }}</b>
+    <span class="delta flat">{{ ((credit * 100 / month.total)|round|int) if month.total else 0 }}% do total do mês</span>
+  </article>
+  <article class="card insight rise" style="--i:4">
+    <span class="insight-label">Média por dia</span>
+    <b class="serif">{{ avg_day|brl }}</b>
+    <span class="delta flat">Ritmo de gasto do mês</span>
+  </article>
+  <article class="card insight rise" style="--i:5">
+    <span class="insight-label">Maior categoria</span>
+    <b class="serif">{{ month.cats[0].k if month.cats else '—' }}</b>
+    <span class="delta flat">{{ month.cats[0].cents|brl if month.cats else 'Sem gastos no mês' }}</span>
+  </article>
+</section>
+
+{% if month.cats %}
+<section class="grid grid-2">
+  <article class="card card-pad rise" style="--i:6">
+    <div class="card-head"><div><h3>Por categoria</h3><p>Para onde foi o seu dinheiro</p></div></div>
+    <ol class="ranking">
+      {% for c in month.cats %}
+      <li><div class="rank-main">
+        <div class="rank-line"><a href="{{ url_for('expenses', mes=ym, categoria=c.k) }}">{{ c.k }}</a><b>{{ c.cents|brl }}</b></div>
+        <div class="bar"><i style="--w: {{ (c.cents * 100 / month.cats[0].cents)|round(1)|string|replace(',', '.') }}%"></i></div>
+      </div></li>
+      {% endfor %}
+    </ol>
+  </article>
+  <article class="card card-pad rise" style="--i:7">
+    <div class="card-head"><div><h3>Por forma de pagamento</h3><p>Cartão, PIX, dinheiro e outros</p></div></div>
+    <ol class="ranking">
+      {% for m in month.methods %}
+      <li><div class="rank-main">
+        <div class="rank-line"><a href="{{ url_for('expenses', mes=ym, forma=m.k) }}">{{ m.k }}</a><b>{{ m.cents|brl }}</b></div>
+        <div class="bar"><i style="--w: {{ (m.cents * 100 / month.methods[0].cents)|round(1)|string|replace(',', '.') }}%"></i></div>
+      </div></li>
+      {% endfor %}
+    </ol>
+  </article>
+</section>
+{% endif %}
+
+<section class="card rise" style="--i:8">
+  <form class="filters" method="get" action="{{ url_for('expenses') }}">
+    <input type="hidden" name="mes" value="{{ ym }}">
+    <div class="field">
+      <label for="g-q">Buscar</label>
+      <div class="input-wrap"><span class="input-icon">{{ icon('search', 17) }}</span>
+        <input class="input has-icon" id="g-q" type="search" name="q" value="{{ q }}" placeholder="Descrição ou cartão…" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="g-cat">Categoria</label>
+      <select class="input" id="g-cat" name="categoria"><option value="">Todas</option>
+        {% for c in categories %}<option value="{{ c }}" {{ 'selected' if cat == c }}>{{ c }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label for="g-forma">Forma</label>
+      <select class="input" id="g-forma" name="forma"><option value="">Todas</option>
+        {% for m in methods %}<option value="{{ m }}" {{ 'selected' if meth == m }}>{{ m }}</option>{% endfor %}</select>
+    </div>
+    <div class="filters-actions">
+      <button class="btn btn-gold" type="submit">Filtrar</button>
+      {% if filtered %}<a class="btn btn-ghost" href="{{ url_for('expenses', mes=ym) }}">Limpar</a>{% endif %}
+    </div>
+  </form>
+
+  <div class="summary-strip">
+    <span>{{ rows|length }} lançamento{{ 's' if rows|length != 1 }}{{ ' (filtrado)' if filtered }}</span>
+    <b>Total: {{ filtered_total|brl }}</b>
+  </div>
+
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Forma</th><th class="num">Valor</th><th class="actions-col"><span class="sr-only">Ações</span></th></tr></thead>
+      <tbody>
+        {% for e in rows %}
+        <tr>
+          <td data-label="Data"><b>{{ e.spent_date|date_br }}</b></td>
+          <td data-label="Descrição"><b>{{ e.description }}</b>{% if e.notes %}<small>{{ e.notes }}</small>{% endif %}</td>
+          <td data-label="Categoria"><span class="tag">{{ e.category }}</span></td>
+          <td data-label="Forma"><span class="tag">{{ e.method }}{% if e.card %} · {{ e.card }}{% endif %}</span></td>
+          <td class="num money-out" data-label="Valor">−{{ e.amount_cents|brl }}</td>
+          <td class="actions-col">
+            <div class="row-actions">
+              <button type="button" class="icon-btn" title="Editar" aria-label="Editar gasto" data-open="modal-expense" data-mode="edit"
+                      data-action="{{ url_for('expense_edit', eid=e.id) }}" data-description="{{ e.description }}"
+                      data-amount="{{ e.amount_cents|brl_input }}" data-date="{{ e.spent_date }}" data-category="{{ e.category }}"
+                      data-method="{{ e.method }}" data-card="{{ e.card or '' }}" data-notes="{{ e.notes or '' }}">{{ icon('pencil', 17) }}</button>
+              <button type="button" class="icon-btn icon-btn-danger" title="Excluir" aria-label="Excluir gasto" data-open="modal-confirm"
+                      data-action="{{ url_for('expense_delete', eid=e.id) }}" data-title="Excluir este gasto?"
+                      data-text="O gasto de {{ e.amount_cents|brl }} em {{ e.description }} ({{ e.spent_date|date_br }}) será removido."
+                      data-label="Excluir gasto" data-return="{{ request.full_path.rstrip('?') }}">{{ icon('trash', 17) }}</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><span class="empty-icon">{{ icon('card', 30) }}</span><h4>{{ 'Nenhum gasto encontrado' if filtered else 'Nenhum gasto neste mês' }}</h4>
+    <p>{{ 'Ajuste os filtros para ver outros resultados.' if filtered else 'Toque em “Novo gasto” para registrar a primeira compra do mês.' }}</p></div>
+  {% endif %}
+</section>
+{% endblock %}

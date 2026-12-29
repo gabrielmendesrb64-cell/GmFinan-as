@@ -33,6 +33,11 @@
     try { return JSON.parse(s.textContent); } catch (e) { return null; }
   }
 
+  function cssVar(n, d) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    return v || d;
+  }
+
   function barChart(host, data) {
     host.innerHTML = '';
     var W = Math.max(host.clientWidth, 280), H = W < 520 ? 250 : 300;
@@ -42,8 +47,8 @@
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'presentation' }, host);
     var defs = el('defs', {}, svg);
     var g = el('linearGradient', { id: 'goldGrad', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-    el('stop', { offset: '0', 'stop-color': '#f3d97f' }, g);
-    el('stop', { offset: '1', 'stop-color': '#a8821d' }, g);
+    el('stop', { offset: '0', 'stop-color': cssVar('--chart-1', '#f1f3f7') }, g);
+    el('stop', { offset: '1', 'stop-color': cssVar('--chart-2', '#8d93a0') }, g);
 
     for (var i = 0; i <= 4; i++) {
       var y = m.t + ih - (ih * i / 4);
@@ -88,14 +93,14 @@
   function donut(host, d) {
     host.innerHTML = '';
     var parts = [
-      { k: 'paid', label: 'Recebido', v: d.paid, c: '#4cc38a' },
-      { k: 'pending', label: 'Pendente no prazo', v: d.pending, c: '#d4af37' },
-      { k: 'late', label: 'Em atraso', v: d.late, c: '#ef6a5b' }
+      { k: 'paid', label: 'Recebido', v: d.paid, c: cssVar('--chart-paid', '#4cc38a') },
+      { k: 'pending', label: 'Pendente no prazo', v: d.pending, c: cssVar('--chart-pending', '#c3c8d2') },
+      { k: 'late', label: 'Em atraso', v: d.late, c: cssVar('--chart-late', '#ef6a5b') }
     ];
     var total = parts.reduce(function (s, p) { return s + p.v; }, 0);
     var size = 200, r = 78, sw = 22, C = 2 * Math.PI * r;
     var svg = el('svg', { viewBox: '0 0 ' + size + ' ' + size, role: 'img', 'aria-label': 'Composição da carteira' }, host);
-    el('circle', { cx: 100, cy: 100, r: r, fill: 'none', stroke: 'rgba(255,255,255,.07)', 'stroke-width': sw }, svg);
+    el('circle', { cx: 100, cy: 100, r: r, fill: 'none', stroke: cssVar('--line', 'rgba(255,255,255,.07)'), 'stroke-width': sw }, svg);
     var pct = total ? Math.round(d.paid * 100 / total) : 0;
     var off = 0;
     if (total) {
@@ -136,6 +141,10 @@
     }
     var dn = document.getElementById('chart-donut'), dd = readJSON('data-donut');
     if (dn && dd) donut(dn, dd);
+    document.addEventListener('gm-theme', function () {
+      if (m && md) barChart(m, md);
+      if (dn && dd) donut(dn, dd);
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

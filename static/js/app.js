@@ -173,6 +173,32 @@
     }
   }
 
+  function openExpense(btn, m) {
+    var form = $('form', m), edit = btn.dataset.mode === 'edit';
+    if (!form.dataset.createAction) form.dataset.createAction = form.getAttribute('action');
+    form.reset();
+    form.action = edit ? btn.dataset.action : form.dataset.createAction;
+    $('[data-title]', m).textContent = edit ? 'Editar gasto' : 'Novo gasto';
+    $('[data-submit-label]', m).textContent = edit ? 'Salvar alterações' : 'Salvar gasto';
+    if (edit) {
+      setField(form, 'description', btn.dataset.description); setField(form, 'amount', btn.dataset.amount);
+      setField(form, 'spent_date', btn.dataset.date); setField(form, 'category', btn.dataset.category);
+      setField(form, 'card', btn.dataset.card); setField(form, 'notes', btn.dataset.notes);
+      $$('input[name=method]', form).forEach(function (r) { r.checked = (r.value === btn.dataset.method); });
+    } else {
+      setField(form, 'spent_date', todayISO);
+      if (btn.dataset.method) $$('input[name=method]', form).forEach(function (r) { r.checked = (r.value === btn.dataset.method); });
+    }
+    syncCardField(form);
+  }
+  function syncCardField(form) {
+    var sel = $('input[name=method]:checked', form), box = $('[data-card-field]', form);
+    if (box) box.hidden = !(sel && sel.value.indexOf('Cartão') === 0);
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target.name === 'method' && e.target.form && e.target.form.querySelector('[data-card-field]')) syncCardField(e.target.form);
+  });
+
   function openConfirm(btn, m) {
     var form = $('form', m);
     form.action = btn.dataset.action;
@@ -190,6 +216,7 @@
       var m = show(opener.dataset.open); if (!m) return;
       if (m.id === 'modal-debtor') openDebtor(opener, m);
       else if (m.id === 'modal-payment') openPayment(opener, m);
+      else if (m.id === 'modal-expense') openExpense(opener, m);
       else if (m.id === 'modal-confirm') openConfirm(opener, m);
       focusFirst(m);
       return;
@@ -247,4 +274,28 @@
   $$('[data-countup]').forEach(countUp);
 
   /* ---------- reabre o modal de pagamento via ?pagar=1 não é necessário; nada mais a inicializar ---------- */
+
+  window.gmToast = toast;
+
+  /* ---- tema claro/escuro ---- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-theme-toggle]');
+    if (!b) return;
+    var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('gm-theme', next); } catch (err) {}
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', next === 'light' ? '#f3f4f6' : '#0a0b0d');
+    document.dispatchEvent(new CustomEvent('gm-theme', { detail: next }));
+  });
+
+  /* ---- copiar texto (mensagem de cobrança) ---- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (!b) return;
+    var text = b.getAttribute('data-copy');
+    var done = function () { if (window.gmToast) window.gmToast('Mensagem copiada.', 'success'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done);
+    else { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (err) {} ta.remove(); done(); }
+  });
 })();

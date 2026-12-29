@@ -88,7 +88,7 @@
 <section class="card rise" style="--i:2">
   <div class="toolbar">
     <div class="chips">
-      {% for key, label in [('', 'Tudo'), ('devedor', 'Devedores'), ('pagamento', 'Pagamentos'), ('sistema', 'Sistema e acessos')] %}
+      {% for key, label in [('', 'Tudo'), ('devedor', 'Devedores'), ('pagamento', 'Pagamentos'), ('gasto', 'Gastos'), ('sistema', 'Sistema e acessos')] %}
       <a class="chip {{ 'active' if entity == key }}" href="{{ url_for('history', aba='alteracoes', tipo=key or None) }}">{{ label }}</a>
       {% endfor %}
     </div>

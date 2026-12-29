@@ -13,6 +13,15 @@
   </div>
 </div>
 
+{% if late %}
+<a class="alert-late rise" style="--i:1" href="{{ url_for('debtors', status='atrasado') }}">
+  <span class="alert-late-ico">{{ icon('alert', 20) }}</span>
+  <div><b>{{ stats.overdue_count }} pagamento{{ 's' if stats.overdue_count != 1 }} em atraso · {{ stats.overdue_cents|brl }}</b>
+    <span>{% for d in late %}{{ d.name.split()[0] }}{{ ', ' if not loop.last }}{% endfor %}{{ ' e outros' if stats.overdue_count > late|length }} — toque para cobrar</span></div>
+  <span class="alert-late-go">{{ icon('arrow-right', 18) }}</span>
+</a>
+{% endif %}
+
 <section class="stats">
   <article class="card stat stat-hero rise" style="--i:1">
     <div class="stat-top"><span class="stat-icon">{{ icon('landmark', 20) }}</span><span class="stat-label">Total geral a receber</span></div>
@@ -46,6 +55,26 @@
   <article class="card stat-mini {{ 'mini-red' if stats.overdue_count }} rise" style="--i:6">
     <span class="mini-icon">{{ icon('alert', 20) }}</span>
     <div><b data-countup="int" data-value="{{ stats.overdue_count }}">{{ stats.overdue_count }}</b><span>pagamento{{ 's' if stats.overdue_count != 1 }} atrasado{{ 's' if stats.overdue_count != 1 }}</span></div>
+  </article>
+</section>
+
+<section class="insights">
+  <article class="card insight rise" style="--i:6">
+    <span class="insight-label">Recebido em {{ month.label }}</span>
+    <b class="serif">{{ month.cur|brl }}</b>
+    {% if month.delta is not none %}
+      <span class="delta {{ 'up' if month.delta >= 0 else 'down' }}">{{ icon('arrow-up-right', 14) }} {{ '+' if month.delta >= 0 }}{{ month.delta }}% vs. mês anterior</span>
+    {% else %}<span class="delta flat">Sem mês anterior para comparar</span>{% endif %}
+  </article>
+  <article class="card insight rise" style="--i:7">
+    <span class="insight-label">Média mensal (12 meses)</span>
+    <b class="serif">{{ month.avg|brl }}</b>
+    <span class="delta flat">Ritmo médio de recebimento</span>
+  </article>
+  <article class="card insight rise" style="--i:8">
+    <span class="insight-label">Melhor mês</span>
+    <b class="serif">{{ month.best.cents|brl if month.best else '—' }}</b>
+    <span class="delta flat">{{ month.best.full if month.best else 'Aguardando pagamentos' }}</span>
   </article>
 </section>
 
@@ -111,4 +140,24 @@
     {% endif %}
   </article>
 </section>
+
+{% if top %}
+<section class="card card-pad rise" style="--i:11">
+  <div class="card-head"><div><h3>Quem mais deve</h3><p>Maiores saldos em aberto</p></div>
+    <a class="link-more" href="{{ url_for('debtors') }}">Ver todos {{ icon('arrow-right', 15) }}</a></div>
+  <ol class="ranking">
+    {% for d in top %}
+    <li>
+      <span class="rank-n">{{ loop.index }}</span>
+      <div class="rank-main">
+        <div class="rank-line"><a href="{{ url_for('debtor_detail', did=d.id) }}">{{ d.name }}</a><b>{{ d.remaining_cents|brl }}</b></div>
+        <div class="bar"><i style="--w: {{ (d.remaining_cents * 100 / top[0].remaining_cents)|round(1)|string|replace(',', '.') }}%"></i></div>
+      </div>
+      {% set wa = whatsapp_link(d) %}
+      {% if wa %}<a class="icon-btn wa-btn" href="{{ wa }}" target="_blank" rel="noopener noreferrer" title="Cobrar no WhatsApp" aria-label="Cobrar {{ d.name }} no WhatsApp">{{ icon('message', 18) }}</a>{% else %}<span class="wa-btn wa-none" title="Sem telefone cadastrado"></span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
 {% endblock %}

@@ -52,6 +52,20 @@
 </section>
 
 <section class="grid grid-2-1">
+  {% if pg %}
+  <article class="card card-pad rise" style="--i:3">
+    <div class="card-head">
+      <div><h3>Backup dos dados</h3><p>Seus dados ficam no banco PostgreSQL (Supabase)</p></div>
+      <a class="btn btn-gold btn-sm" href="{{ url_for('export_json') }}">{{ icon('download', 16) }} Baixar backup completo</a>
+    </div>
+    <ul class="checks">
+      <li>{{ icon('check', 15) }} Devedores, pagamentos e registro de alterações em um arquivo JSON</li>
+      <li>{{ icon('check', 15) }} Guarde uma cópia de tempos em tempos (por exemplo, todo mês)</li>
+      <li>{{ icon('check', 15) }} O Supabase também mantém backups conforme o seu plano: confira no painel deles</li>
+      <li>{{ icon('check', 15) }} Ao excluir um devedor, tudo dele fica salvo no registro de alterações</li>
+    </ul>
+  </article>
+  {% else %}
   <article class="card card-pad rise" style="--i:3">
     <div class="card-head">
       <div><h3>Backups do banco de dados</h3><p>Um backup automático é criado todo dia e antes de qualquer exclusão de devedor</p></div>
@@ -79,6 +93,7 @@
     {% if backups|length > 15 %}<p class="muted small mt">Mostrando os 15 mais recentes de {{ backups|length }} (os 60 mais recentes são mantidos).</p>{% endif %}
     {% else %}<div class="empty empty-sm"><span class="empty-icon">{{ icon('database', 26) }}</span><h4>Nenhum backup ainda</h4></div>{% endif %}
   </article>
+  {% endif %}
 
   <article class="card card-pad rise" style="--i:4">
     <div class="card-head"><div><h3>Acessos recentes</h3><p>Entradas e tentativas</p></div></div>

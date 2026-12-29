@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+import sys
 import secrets
 import smtplib
 import sqlite3
@@ -612,13 +613,62 @@ def transaction(db):
         raise
 
 
+_NOT_COLUMNS = {"FOREIGN", "CHECK", "PRIMARY", "UNIQUE", "CONSTRAINT"}
+
+
+def expected_pg_columns() -> dict:
+    """{tabela: {colunas}} lido do próprio SCHEMA_PG (uma única fonte da verdade)."""
+    out = {}
+    for stmt in SCHEMA_PG:
+        m = re.match(r"\s*CREATE TABLE IF NOT EXISTS (\w+)\(", stmt)
+        if m:
+            cols = set()
+            for line in stmt.splitlines()[1:]:
+                w = re.match(r"\s+(\w+)\s", line)
+                if w and w.group(1).upper() not in _NOT_COLUMNS:
+                    cols.add(w.group(1))
+            out[m.group(1)] = cols
+    return out
+
+
+def fix_incompatible_pg_tables(con):
+    """O banco pode ter tabelas de mesmo nome criadas por OUTRO sistema (colunas diferentes).
+    Se estiverem todas vazias, são recriadas; se tiverem dados, o sistema para e explica, sem apagar nada."""
+    existing, conflicts = {}, {}
+    for table, cols in expected_pg_columns().items():
+        have = {r[0] for r in con.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = ?", (table,)).fetchall()}
+        if have:
+            existing[table] = have
+            if cols - have:
+                conflicts[table] = sorted(cols - have)
+    if not conflicts:
+        return
+    counts = {t: int(con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]) for t in existing}   # nomes fixos
+    if any(counts.values()):
+        detail = "; ".join(f"{t} (faltam: {', '.join(c)})" for t, c in conflicts.items())
+        filled = ", ".join(f"{t}={n} linhas" for t, n in counts.items() if n)
+        raise RuntimeError(
+            "O banco já tem tabelas de outro sistema, com dados e colunas diferentes: " + detail +
+            f". Tabelas com dados: {filled}. Nada foi apagado. Use um projeto/banco novo no Supabase para o GM Finanças, "
+            "ou apague essas tabelas pelo SQL Editor se tiver certeza de que são só testes.")
+    for table in existing:                            # todas vazias: seguro recriar
+        con.execute(f'DROP TABLE IF EXISTS "{table}" CASCADE')
+    print(f"[GM Finanças] Tabelas antigas e vazias recriadas: {', '.join(sorted(existing))}", file=sys.stderr)
+
+
 def init_db(cfg):
     con = open_db(cfg)
     try:
         if is_pg(con):
             with transaction(con):                 # DDL do PostgreSQL é transacional
+                fix_incompatible_pg_tables(con)
                 for stmt in SCHEMA_PG:
-                    con.execute(stmt)
+                    try:
+                        con.execute(stmt)
+                    except Exception as e:
+                        raise RuntimeError(f"Falha ao preparar o banco em: {' '.join(stmt.split())[:90]}… -> {e}") from e
         else:
             con.executescript(SCHEMA)
     finally:

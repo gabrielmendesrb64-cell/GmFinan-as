@@ -681,6 +681,39 @@ class ExpenseTests(Base):
         self.assertIn("Gasto de R$ 150,00", html)
 
 
+@only_pg
+class ForeignTablesTests(unittest.TestCase):
+    """Banco com tabelas de outro sistema (mesmo nome, colunas diferentes), como no Supabase do usuário."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        con = PsqlSession()
+        con.execute("DROP TABLE IF EXISTS expenses, password_resets, audit_log, payments, debtors, users CASCADE")
+        con.execute("CREATE TABLE debtors(id serial primary key, nome text)")
+        con.execute("CREATE TABLE payments(id serial primary key, valor numeric)")
+        self.con = con
+
+    def tearDown(self):
+        self.con.execute("DROP TABLE IF EXISTS expenses, password_resets, audit_log, payments, debtors, users CASCADE")
+        self.con.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_empty_foreign_tables_are_recreated(self):
+        app = make_app(self.tmp)
+        con = gm.open_db(app.config)
+        cols = {r[0] for r in con.execute("SELECT column_name FROM information_schema.columns "
+                                          "WHERE table_name='payments'").fetchall()}
+        con.close()
+        self.assertIn("debtor_id", cols)
+
+    def test_foreign_tables_with_data_are_never_dropped(self):
+        self.con.execute("INSERT INTO debtors(nome) VALUES ('x')")
+        with self.assertRaises(RuntimeError) as ctx:
+            make_app(self.tmp)
+        self.assertIn("Nada foi apagado", str(ctx.exception))
+        self.assertEqual(int(self.con.execute("SELECT COUNT(*) AS n FROM debtors").fetchone()["n"]), 1)
+
+
 @only_sqlite
 class ManageCliTests(unittest.TestCase):
     """Roda o manage.py de verdade (subprocesso), como o usuário fará."""
